@@ -17,8 +17,8 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 
-SERVER_NAME = "mathtype-for-word"
-SERVER_VERSION = "1.4.3"
+SERVER_NAME = "mathtype-for-office"
+SERVER_VERSION = "1.5.0"
 # Absolute: main() leaves the folder the server was started in.
 SCRIPT_PATH = Path(__file__).resolve().with_name("mathtype-word.ps1")
 ENSURE_POWERSHELL_PATH = SCRIPT_PATH.with_name("ensure-pwsh.ps1")
@@ -44,7 +44,7 @@ POWERSHELL_INSTALL_TIMEOUT_SECONDS = 20 * 60
 POWERSHELL_VARIABLE = "MATHTYPE_WORD_POWERSHELL"
 # Path arguments the tools take. The server works in the temp folder, whatever folder the client started it in, so a
 # relative path would land somewhere the user does not expect.
-PATH_ARGUMENTS = ("input_path", "document_path", "presentation_path", "output_path", "manifest_path",
+PATH_ARGUMENTS = ("input_path", "document_path", "presentation_path", "drawing_path", "output_path", "manifest_path",
                   "validation_manifest_path", "candidates_path", "marks_path")
 _END_OF_INPUT = object()
 MAX_MESSAGE_BYTES = 64 * 1024 * 1024  # a Content-Length beyond this is a framing error, not a message
@@ -357,6 +357,45 @@ TOOLS: list[dict[str, Any]] = [
             "openWorldHint": False,
         },
     },
+    {
+        "name": "probe_mathtype_visio",
+        "description": "Check hidden desktop Visio and Word-based MathType equation conversion prerequisites.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "render_mathtype_visio_drawing",
+        "description": (
+            "Replace named marker-only shapes with editable embedded MathType equations at their original "
+            "positions in a separate VSDX, and verify the saved native equation data before publishing."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "input_path": {"type": "string", "description": "Absolute source VSDX path."},
+                "output_path": {"type": "string", "description": "Absolute, distinct output VSDX path."},
+                "manifest_path": {"type": "string", "description": "Absolute schema v1 equation manifest path."},
+                "overwrite": {"type": "boolean", "default": False},
+            },
+            "required": ["input_path", "output_path", "manifest_path"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "validate_mathtype_visio_drawing",
+        "description": "Verify the VSDX contains the manifest's named embedded Equation.DSMT4 objects and matching native TeX.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "drawing_path": {"type": "string", "description": "Absolute VSDX path."},
+                "manifest_path": {"type": "string", "description": "Absolute schema v1 equation manifest path."},
+            },
+            "required": ["drawing_path", "manifest_path"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False},
+    },
 ]
 
 
@@ -637,7 +676,7 @@ def _run_bridge(command: list[str], timeout: int) -> subprocess.CompletedProcess
 
 def _logged_pids(stderr: str) -> set[int]:
     """Office PIDs the bridge reported as launched by itself (every Word session it opened)."""
-    return {int(pid) for pid in re.findall(r"\b(?:WORD|POWERPOINT)_PID=(\d+)\b", stderr)}
+    return {int(pid) for pid in re.findall(r"\b(?:WORD|POWERPOINT|VISIO)_PID=(\d+)\b", stderr)}
 
 
 def _has_visible_main_window(process_id: int) -> bool:
@@ -780,6 +819,7 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
         "input_path": "-InputPath",
         "document_path": "-InputPath",
         "presentation_path": "-InputPath",
+        "drawing_path": "-InputPath",
         "output_path": "-OutputPath",
         "manifest_path": "-ManifestPath",
         "validation_manifest_path": "-ValidationManifestPath",
@@ -803,6 +843,8 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
     effective_timeout = max(timeout or 0, _default_timeout())
     word_pids_before = _process_pids("WINWORD.EXE")
     power_point_pids_before = _process_pids("POWERPNT.EXE")
+    uses_visio = action in ("render-vsdx", "validate-vsdx", "probe-visio")
+    visio_pids_before = _process_pids("VISIO.EXE") if uses_visio else set()
     try:
         completed = _run_bridge(command, effective_timeout)
     except OSError as exc:  # subprocess boundary: PowerShell 7 vanished, or application control blocks it
@@ -813,7 +855,8 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
             stderr = stderr.decode("utf-8", errors="replace")
         new_word_pids = sorted(_process_pids("WINWORD.EXE") - word_pids_before)
         new_power_point_pids = sorted(_process_pids("POWERPNT.EXE") - power_point_pids_before)
-        new_pids = {*new_word_pids, *new_power_point_pids}
+        new_visio_pids = sorted(_process_pids("VISIO.EXE") - visio_pids_before) if uses_visio else []
+        new_pids = {*new_word_pids, *new_power_point_pids, *new_visio_pids}
         # Terminate only live processes the bridge logged as its own. Office windows the user opened meanwhile
         # are new processes too, and a user file opened inside the bridge's instance makes its frame visible.
         bridge_pids = sorted(_logged_pids(stderr) & new_pids)
@@ -835,6 +878,7 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
             "new_office_pids_left_running": left_running,
             "new_word_pids_observed": new_word_pids,
             "new_powerpoint_pids_observed": new_power_point_pids,
+            "new_visio_pids_observed": new_visio_pids,
             "temporary_file_cleanup": cleanup,
         }
     except BaseException:
@@ -889,7 +933,7 @@ def _render_word(arguments: dict[str, Any]) -> dict[str, Any]:
 def _refuse_during_render_job(action: str) -> dict[str, Any] | None:
     """A render job releases the bridge lock between chunks; another editing action taking it there would make
     the next chunk time out on the lock and fail the job."""
-    if action not in ("render-pptx", "configure-defaults"):
+    if action not in ("render-pptx", "render-vsdx", "configure-defaults"):
         return None
     import mathtype_batch
 
@@ -910,6 +954,9 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     actions = {
         "probe_mathtype_word": "probe",
         "probe_mathtype_powerpoint": "probe-pptx",
+        "probe_mathtype_visio": "probe-visio",
+        "render_mathtype_visio_drawing": "render-vsdx",
+        "validate_mathtype_visio_drawing": "validate-vsdx",
         "configure_mathtype_word_defaults": "configure-defaults",
         "scan_mathtype_candidates": "scan",
         "mark_mathtype_document": "mark",
@@ -1001,7 +1048,7 @@ def _handle(message: dict[str, Any]) -> dict[str, Any] | None:
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
                 "instructions": (
-                    "Use the matching Word or PowerPoint probe first. Preserve the source, render from a "
+                    "Use the matching Word, PowerPoint, or Visio probe first. Preserve the source, render from a "
                     "schema v1 manifest, then validate; a Word render result already holds the validation of its "
                     "output. Large manifests render in resumable batches; use "
                     "background=true with get_mathtype_render_status when equations plus references exceed "

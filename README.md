@@ -1,4 +1,7 @@
-# MathType for Word and PowerPoint
+# MathType for Office
+
+This fork preserves desktop MathType integration for Word and PowerPoint and adds Visio VSDX. Use the local MathType 7 desktop application and Office COM. For Visio, see the [marker and validation workflow](skills/mathtype-for-office/references/visio-workflow.md). The fork finds MathType through the Windows Equation.DSMT4 COM registration for non-default installs.
+
 
 [![HOL Guard](https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fplugin%3Fslug%3Djia-ming-zhou-felimet%252Fmathtype-for-word%26metric%3Drelease)](https://hol.org/registry/plugins/jia-ming-zhou-felimet%2Fmathtype-for-word?utm_source=hol_marketplace&utm_medium=plugins_badge&utm_campaign=plugins&utm_content=jia-ming-zhou-felimet%2Fmathtype-for-word&ref=plugin-author-a1ebb28d)
 
@@ -72,12 +75,12 @@ When the download is blocked (offline, a proxy, or a policy), install PowerShell
 If you want to use MathType for Word and PowerPoint in Claude Code, Claude Desktop, Codex, or ChatGPT Desktop, paste the following prompt. The agent will configure it for the current environment:
 
 ```text
-Install or upgrade the MathType for Word and PowerPoint toolkit from https://github.com/felimet/mathtype-for-word. Detect my available terminal and use PowerShell 7, Bash on Windows including Git Bash, or CMD. Do not run the Office bridge under Windows PowerShell 5.1; if 5.1 is active, switch to Git Bash or CMD and invoke Windows pwsh.exe. From WSL Bash, invoke Windows pwsh.exe rather than Linux pwsh. If pwsh.exe is missing, run scripts/ensure-pwsh.ps1 with Windows powershell.exe, which installs PowerShell 7 for the current user, and tell me what it installed; if it fails, stop and tell me to install PowerShell 7 using https://learn.microsoft.com/zh-tw/powershell/scripting/install/microsoft-update-faq?view=powershell-7.6. Verify desktop MathType for Windows ProductVersion 7.11.1.462 plus Microsoft Word and PowerPoint desktop, for Codex and Claude Code, install or upgrade the plugin from the repository's marketplace (`codex plugin marketplace add felimet/mathtype-for-word` or `codex plugin marketplace upgrade mathtype-for-word`, then `codex plugin add mathtype-for-word@mathtype-for-word`; `claude plugin marketplace add felimet/mathtype-for-word` or `claude plugin marketplace update mathtype-for-word`, then `claude plugin install` or `claude plugin update mathtype-for-word@mathtype-for-word`) and do not also copy the skill or register the MCP server by hand; if a hand registration or a copied skill already exists, tell me and ask before removing it; for other hosts, install the portable skill and register the local stdio MCP server; run both MathType probes and the repository tests, preserve existing agent configuration, and report every changed file. Do not claim success unless the outputs contain editable Equation.DSMT4 objects and validation returns ok: true.
+Install or upgrade MathType for Office from https://github.com/RandyAllenEEE/mathtype-for-office. Detect my available terminal and use PowerShell 7, Bash on Windows including Git Bash, or CMD. Do not run the Office bridge under Windows PowerShell 5.1; if 5.1 is active, switch to Git Bash or CMD and invoke Windows pwsh.exe. From WSL Bash, invoke Windows pwsh.exe rather than Linux pwsh. If pwsh.exe is missing, run scripts/ensure-pwsh.ps1 with Windows powershell.exe, which installs PowerShell 7 for the current user, and tell me what it installed; if it fails, stop and tell me to install PowerShell 7 using https://learn.microsoft.com/zh-tw/powershell/scripting/install/microsoft-update-faq?view=powershell-7.6. Verify the desktop MathType executable and the Office application needed by the task, for Codex and Claude Code, install or upgrade the plugin from the repository's marketplace (`codex plugin marketplace add RandyAllenEEE/mathtype-for-office` or `codex plugin marketplace upgrade mathtype-for-office`, then `codex plugin add mathtype-for-office@mathtype-for-office`; `claude plugin marketplace add RandyAllenEEE/mathtype-for-office` or `claude plugin marketplace update mathtype-for-office`, then `claude plugin install` or `claude plugin update mathtype-for-office@mathtype-for-office`) and do not also copy the skill or register the MCP server by hand; if a hand registration or a copied skill already exists, tell me and ask before removing it; for other hosts, install the portable skill and register the local stdio MCP server; run the relevant MathType probes and the repository tests, preserve existing agent configuration, and report every changed file. Do not claim success unless the outputs contain editable Equation.DSMT4 objects and validation returns ok: true.
 ```
 
 Then tell your agent which DOCX or PPTX file to edit and describe the required equations.
 
-Platform-specific skill locations and MCP configuration are documented in the [installation matrix](skills/mathtype-for-word/references/installation-matrix.md).
+Platform-specific skill locations and MCP configuration are documented in the [installation matrix](skills/mathtype-for-office/references/installation-matrix.md).
 
 ## Add the skill and MCP to each agent
 
@@ -88,23 +91,23 @@ Replace `<REPO_ROOT>` with the absolute local checkout path. Preserve existing M
 Install the plugin from this repository's marketplace. The plugin carries the skill and the MCP server, starts the server from its installed folder, sets the 1200 s tool limit and forwards the `MATHTYPE_*` settings:
 
 ```console
-codex plugin marketplace add felimet/mathtype-for-word
-codex plugin add mathtype-for-word@mathtype-for-word
+codex plugin marketplace add RandyAllenEEE/mathtype-for-office
+codex plugin add mathtype-for-office@mathtype-for-office
 ```
 
-To upgrade, run `codex plugin marketplace upgrade mathtype-for-word` and then the `codex plugin add` command again. Restart Codex after installing or upgrading.
+To upgrade, run `codex plugin marketplace upgrade mathtype-for-office` and then the `codex plugin add` command again. Restart Codex after installing or upgrading.
 
-To register the parts by hand instead, copy `skills/mathtype-for-word` to `%USERPROFILE%\.codex\skills\mathtype-for-word` or `%USERPROFILE%\.agents\skills\mathtype-for-word`, then register the server:
+To register the parts by hand instead, copy `skills/mathtype-for-office` to `%USERPROFILE%\.codex\skills\mathtype-for-office` or `%USERPROFILE%\.agents\skills\mathtype-for-office`, then register the server:
 
 ```console
-codex mcp add mathtype-for-word -- python "<REPO_ROOT>\scripts\mcp_server.py"
-codex mcp get mathtype-for-word
+codex mcp add mathtype-for-office -- python "<REPO_ROOT>\scripts\mcp_server.py"
+codex mcp get mathtype-for-office
 ```
 
 Codex ends a tool call after 300 s by default, and one Word session of a render can run longer. Add the limit the plugin itself sets to the server's entry in `%USERPROFILE%\.codex\config.toml`; a manifest that needs several sessions still belongs in the background (`background: true`):
 
 ```toml
-[mcp_servers.mathtype-for-word]
+[mcp_servers.mathtype-for-office]
 tool_timeout_sec = 1200
 ```
 
@@ -117,29 +120,29 @@ Use the plugin or the hand registration, not both: a server registered with `cod
 Install the plugin from this repository's marketplace:
 
 ```console
-claude plugin marketplace add felimet/mathtype-for-word
-claude plugin install mathtype-for-word@mathtype-for-word
+claude plugin marketplace add RandyAllenEEE/mathtype-for-office
+claude plugin install mathtype-for-office@mathtype-for-office
 ```
 
-To upgrade, run `claude plugin marketplace update mathtype-for-word` and `claude plugin update mathtype-for-word@mathtype-for-word`.
+To upgrade, run `claude plugin marketplace update mathtype-for-office` and `claude plugin update mathtype-for-office@mathtype-for-office`.
 
-To register the parts by hand instead, copy `skills/mathtype-for-word` to `%USERPROFILE%\.claude\skills\mathtype-for-word`, then register the server:
+To register the parts by hand instead, copy `skills/mathtype-for-office` to `%USERPROFILE%\.claude\skills\mathtype-for-office`, then register the server:
 
 ```console
-claude mcp add --scope user mathtype-for-word -- python "<REPO_ROOT>\scripts\mcp_server.py"
-claude mcp get mathtype-for-word
+claude mcp add --scope user mathtype-for-office -- python "<REPO_ROOT>\scripts\mcp_server.py"
+claude mcp get mathtype-for-office
 ```
 
 Use the plugin or the hand registration, not both, or Claude Code loads two servers and two skills. Restart Claude Code after installing or upgrading.
 
 ### Claude Desktop
 
-Upload `dist/mathtype-for-word.skill` from **Customize > Skills**. Then merge this server into `%APPDATA%\Claude\claude_desktop_config.json` and restart Claude Desktop:
+Upload `dist/mathtype-for-office.skill` from **Customize > Skills**. Then merge this server into `%APPDATA%\Claude\claude_desktop_config.json` and restart Claude Desktop:
 
 ```json
 {
   "mcpServers": {
-    "mathtype-for-word": {
+    "mathtype-for-office": {
       "command": "python",
       "args": ["<REPO_ROOT>\\scripts\\mcp_server.py"]
     }
@@ -170,7 +173,7 @@ Apply one notation standard throughout the document, including equations, inline
 
 Use MathType styling or MathML `mathvariant`; do not imitate bold or italic mathematics with Unicode presentation characters. Preserve the document's selected math font family unless a journal or user specifies another one. IEEE requires variables to remain italic in both prose and equations, vectors to be bold, and functions to be upright. See the [IEEE Mathematics Style Guide](https://journals.ieeeauthorcenter.ieee.org/wp-content/uploads/sites/7/Editing-Mathematics.pdf) and [IEEE Math Typesetting Guide](https://journals.ieeeauthorcenter.ieee.org/wp-content/uploads/sites/7/IEEE-Math-Typesetting-Guide-for-LaTeX-Users.pdf).
 
-Detailed bilingual prose and typography rules are in the [academic equation style reference](skills/mathtype-for-word/references/academic-equation-style.md).
+Detailed bilingual prose and typography rules are in the [academic equation style reference](skills/mathtype-for-office/references/academic-equation-style.md).
 
 ## Supported outputs
 
@@ -205,7 +208,7 @@ Large Word documents render in resumable batches of fresh Word sessions (`batch_
 
 | Path | Purpose |
 |---|---|
-| `skills/mathtype-for-word/` | Cross-agent skill, references, and launcher |
+| `skills/mathtype-for-office/` | Cross-agent skill, references, and launcher |
 | `scripts/` | Office automation bridge, MCP server, and packager |
 | `config/defaults.json` | Default Word equation-number profile |
 | `evals/fixtures/` | Real Chinese and English DOCX/PPTX evaluation inputs |
@@ -218,7 +221,7 @@ Large Word documents render in resumable batches of fresh Word sessions (`batch_
 python scripts/package_plugin.py
 ```
 
-The command creates `dist/mathtype-for-word-plugin.zip` and its SHA-256 file. The standalone skill package is `dist/mathtype-for-word.skill`.
+The command creates `dist/mathtype-for-office-plugin.zip` and its SHA-256 file. The standalone skill package is `dist/mathtype-for-office.skill`.
 
 ## Support
 

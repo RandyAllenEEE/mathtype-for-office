@@ -1,7 +1,7 @@
 {
-  "name": "mathtype-for-word",
-  "version": "1.4.3",
-  "description": "Create and validate native MathType equations in Word and PowerPoint, including Word-native equation numbers and references.",
+  "name": "mathtype-for-office",
+  "version": "1.5.0",
+  "description": "Create and validate editable MathType equations in Word, PowerPoint, and Visio.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"
   },
@@ -20,9 +20,9 @@
   "skills": "./skills/",
   "mcpServers": "./.codex-mcp.json",
   "interface": {
-    "displayName": "MathType for Word and PowerPoint",
-    "shortDescription": "Native MathType equations in Word and PowerPoint.",
-    "longDescription": "Automates genuine Equation.DSMT4 equations in Word and PowerPoint, plus MathType-native (1) numbering, cross-references, field updates, and structural validation in Word documents.",
+    "displayName": "MathType for Office",
+    "shortDescription": "制作和核验 Word、PowerPoint、Visio 可编辑公式",
+    "longDescription": "保留 Word 原生编号与交叉引用，支持 PowerPoint 和 Visio 中的原生 MathType Equation.DSMT4 对象。",
     "developerName": "Jia-Ming Zhou (Felimet)",
     "category": "Productivity",
     "capabilities": [
@@ -30,10 +30,15 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Replace Word markers with native MathType equations.",
-      "Add MathType-native equation numbers and references.",
-      "Replace PowerPoint markers with editable centered MathType equations."
+      "用 $mathtype-for-office 把指定的 Word 公式变为可编辑对象。",
+      "核验 Word 中移动过的公式编号和交叉引用。",
+      "把指定 Visio 图中的公式标记换为可编辑的 MathType 对象，并核验保存后的文件。"
     ],
-    "brandColor": "#0078D4"
-  }
+    "brandColor": "#0078D4",
+    "websiteURL": "https://github.com/RandyAllenEEE/mathtype-for-office",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  },
+  "homepage": "https://github.com/RandyAllenEEE/mathtype-for-office",
+  "repository": "https://github.com/RandyAllenEEE/mathtype-for-office"
 }

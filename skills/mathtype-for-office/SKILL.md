@@ -1,25 +1,39 @@
 ---
-name: mathtype-for-word
-description: Create, replace, number, cross-reference, update, inspect, or validate mathematical equations in Microsoft Word DOCX and PowerPoint PPTX using genuine MathType 7 Equation.DSMT4 objects. Use for DOCX or PPTX equation authoring, TeX-to-MathType conversion, consistent IEEE-style mathematical typography, academic Chinese or English prose around formulas, centered displays, MathType Word equation numbers such as (1), the “equation reference goes here” workflow, or repairs that must avoid Word OMath, captions, numbered lists, images, and fake text equations.
+name: mathtype-for-office
+description: 在 Word DOCX、PowerPoint PPTX 和 Visio VSDX 中创建、替换或核验可编辑的 MathType 7 原生公式，处理 Word 公式编号和动态交叉引用。适用于指定 MathType、Equation.DSMT4 或需要修复既有 MathType 域的任务。
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.4.3
+  version: 1.5.0
 ---
 
-# MathType for Word and PowerPoint
+# MathType for Office
 
-Create real MathType equations in DOCX and PPTX, preserving MathType-native Word numbering and references. Treat source Office files as user data: write a new output unless the user explicitly authorizes in-place replacement.
+用本机 `mathtype-for-office` MCP 生成桌面 MathType 7 可编辑的公式对象。输出放入本次工作副本。上游与更新依据见 [MathType for Word 仓库](https://github.com/felimet/mathtype-for-word) 和 [上游 Skill](https://github.com/felimet/mathtype-for-word/blob/v1.4.3/skills/mathtype-for-word/SKILL.md)。
+
+## 按实际任务选入口
+
+Word 任务先用 `probe_mathtype_word`，PPT 任务先用 `probe_mathtype_powerpoint`，Visio 任务先用 `probe_mathtype_visio`，同一任务复用已通过的探测结果。本地探测优先读取 Windows 为 `Equation.DSMT4` 注册的 MathType 可执行文件。若未就绪，查看返回的实际路径、加载的模板与对应应用的就绪项。
+
+| 任务 | 处理方式 |
+|---|---|
+| 在 Word 里把某个公式改成可编辑对象 | 先用 `probe_mathtype_word`。已有唯一标记时直接准备清单。普通文本先 `scan_mathtype_candidates` 定位，再 `mark_mathtype_document` 在副本标记目标文字。只处理用户指定的式子及其指定引用。 |
+| 核对原有公式、修复移动公式后失效的编号 | 只核验时用 `validate_mathtype_word_document`。刷新域时给 `update_mathtype_word_fields` 明确的副本输出路径，再逐条核对正文显示号与目标书签，尤其是引用位于公式之前的情况。 |
+| 将论文中的公式放入组会 PPT | 先核原页的式号、上下标和字体含义，例如区分正序上标与加号。准备内容等价的 TeX 与 Presentation MathML，调用 `probe_mathtype_powerpoint` 后按下方 PPT 流程操作。桥接程序按**整页宽度**居中。必须保持双栏栏内位置的版面，应在编辑前说明这个限制。 |
+| 按原稿编号引用来源 | 论文原式号用于溯源，新增的 Word 动态编号由当前文档决定。若原稿要求保留章号或特定编号格式，先在副本验证能否满足。默认编号样式是 `(1)`、`(2)`。 |
+
+局部公式替换保留周围文字、母版和图表。新撰写或明确要求润色时，再用学术排版指南完善公式引出语、定义和单位。定页模板还要复核编号宏插入的空段、分页和右侧式号位置。
 
 ## Non-negotiable invariants
 
-- Equations are `Equation.DSMT4` inline OLE objects created by MathType Toggle TeX.
+- Word equations are `Equation.DSMT4` inline OLE objects created by MathType Toggle TeX.
 - Numbered displays use MathType `MACROBUTTON MTPlaceRef` and `SEQ MTEqn` fields.
 - References use `MTCommand_InsertEqnRef`, its `MTReference` placeholder, and the target number's `MTPlaceRef` action. A resolved reference is a `GOTOBUTTON` containing a nested `REF` to a `ZEqnNum...` bookmark.
 - The default number format is simple Arabic equation number only: `(1)`, `(2)`, `(3)`, with chapter and section components disabled.
 - Apply numbering to new numbers and the whole processed document. Update fields after edits.
 - Never substitute Word numbered lists, captions, `SEQ Equation`, OMath, Unicode-only text, images, or manually typed numbers. Use those only as an explicitly accepted, clearly labeled fallback when MathType is unavailable.
 - PowerPoint equations are centered, floating `Equation.DSMT4` OLE objects. PowerPoint has no MathType-native equivalent of Word's equation-number/reference fields, so do not imitate them with typed numbers or links.
+- Keep newly inserted equations at their native MathType size. Use `height_points` only in PowerPoint manifests when the user requests a specific size.
 - Keep each symbol's mathematical role and font style consistent across display equations, inline math, prose, captions, and definitions.
 - Keep Word, PowerPoint, and MathType automation silent: leave application windows hidden, suppress modal alerts, do not steal focus, and do not automate visible UI with mouse, keyboard, `AppActivate`, or `SendKeys`. If a step cannot run silently, stop and report the limitation.
 
@@ -34,38 +48,36 @@ Create real MathType equations in DOCX and PPTX, preserving MathType-native Word
 - If the installation fails (`powershell.status: failed`, or `ok: false`), stop and ask the user to install PowerShell 7, for example with the MSI installer `winget install --id Microsoft.PowerShell --source winget --installer-type wix` (administrator rights), or using <https://learn.microsoft.com/zh-tw/powershell/scripting/install/microsoft-update-faq?view=powershell-7.6>. Do not silently downgrade the workflow.
 - Read [installation-matrix.md](references/installation-matrix.md) for cross-shell commands and agent-specific installation paths.
 
-## Shared output coordination
+## Working copies and outputs
 
-- Resolve relative paths against the user's current working directory and pass every path to the tools as an absolute path; the tools refuse relative ones. Do not default to the plugin repository or create a tool-named output subdirectory.
-- Obey an explicit user-supplied input, output, or directory. Never reinterpret an explicit path, and never treat an input path as permission to overwrite it.
-- Operate as a complete standalone skill. Do not assume, require, install, or prompt for `endnote-for-word` merely to complete MathType work.
-- Prefix retained non-document artifacts with this skill name, for example `mathtype-for-word-manifest.json` or `mathtype-for-word-validation.json`.
-- Give every newly generated DOCX or PPTX a descriptive suffix before its extension. Use `-mathtype` when this skill runs alone. Use `-mathtype-endnote`, for example `<source-stem>-mathtype-endnote.docx`, only when `endnote-for-word` is available and the task requires both skills.
-- Verify that `endnote-for-word` is available before planning a joint workflow. If it is unavailable, complete only the MathType scope, keep the standalone suffix, report the unperformed EndNote scope, and never claim combined completion.
-- When `endnote-for-word` is available and required, plan one shared final DOCX. Do not create separate MathType and EndNote document trees or keep one document per skill. Preserve the original source, let the first skill publish the shared working copy, let the second skill continue on that same copy with explicit overwrite authorization, then validate the final shared document with both skills.
-- Keep bridge-owned temporary sibling files temporary. Do not present them as outputs, and remove retained intermediates after the shared document passes both validations.
+- Resolve input, output, candidate list and manifest paths to absolute paths. Use the project's working copy and any user-specified output name. For an unspecified document name, a descriptive `-mathtype` suffix identifies the result.
+- Keep temporary manifests, reports and bridge checkpoints in the work area. When a joint EndNote and MathType workflow is explicitly requested and both tools are available, continue on one shared working copy, then validate the final copy for both operations.
 
-## Mandatory Word workflow
+## Word equation creation and replacement
 
 1. Preserve the input DOCX and choose an explicit output path.
 2. Call `probe_mathtype_word` once per task, not before every render. Stop on a failed prerequisite; report the exact failed check.
-3. Scan the complete document twice. First inventory every equation candidate and later prose reference. Then classify each candidate as `inline`, `display`, or `display_numbered`, and each prose occurrence as `reference`, using [academic-equation-style.md](references/academic-equation-style.md). Decide every identifier, unique marker, TeX, layout, numbered state, reference marker, and target. When the draft holds plain-text mathematics or placeholders instead of `{{MATH:…}}` markers, call `scan_mathtype_candidates` first: it lists Word's paragraph numbers, the exact paragraph text, and math signals, including sub/superscripts that plain text loses. Then write a marks file and call `mark_mathtype_document` to save a marked copy, and render that copy. For a reference, mark only the number, such as `(1)`; `Eq.` or `式` stays in the prose. A display equation's marker must end up alone in its paragraph: mark the whole paragraph text only when the paragraph holds nothing but the formula. When a display formula shares its paragraph with prose (lines joined by Shift+Enter included), ask the user to put it in its own paragraph, or keep it inline if the user agrees, and scan again before marking.
+3. Inventory the requested equations and the passages referring to them. For a full manuscript, cover every candidate. For a targeted edit, limit the manifest to the requested equations and references. When markers are missing, use `scan_mathtype_candidates` to obtain exact paragraph text and math signals, then `mark_mathtype_document` on a working copy. Give every occurrence its own marker. A reference marker covers the number, such as `(1)`, leaving “式” or “Eq.” in the prose. A display marker occupies its own paragraph. Split mixed prose and math in the working copy only when the requested layout permits it.
 4. Create a schema v1 JSON manifest. Read [workflow-and-schema.md](references/workflow-and-schema.md) for the exact contract and examples.
-5. For academic prose and mathematical typography, apply [academic-equation-style.md](references/academic-equation-style.md). A display equation must be introduced in the preceding prose and followed by “其中，” plus definitions of every symbol, index, superscript, subscript, unit, and physical meaning that is not already unambiguous. Audit the whole document so variables, vectors, matrices, functions, constants, indices, and units retain one consistent style.
+5. Use [academic-equation-style.md](references/academic-equation-style.md) for symbol roles, placement and typography. Apply its prose and definition patterns when authoring or revising prose is in scope. For a conversion, preserve the author's symbols, wording and established physical units.
 6. Call `render_mathtype_word_document`. Do not edit the same DOCX concurrently in Word. Manifests whose equations plus references exceed `batch_size` (default 40) render in fresh Word sessions with checkpoints; a foreground render runs all of them in one tool call, which can outlast the client's time limit (Codex: 1200 s with the plugin), so for such manifests pass `background: true` and poll `get_mathtype_render_status` while its status is `queued` or `running`, and stop on any other status. On `interrupted`, call render again with the same paths (and `background: true` again) to resume from the last checkpoint. On `failed`, read `error` first: a bad marker, TeX, or validation result needs a corrected manifest or document, which starts the job over.
-7. Read the render result's `validation` (for a background job, `result.validation` from `get_mathtype_render_status` once it is `completed`). The bridge validates the saved file against the whole manifest before it publishes the output, so a successful render already carries the `ok: true` report; do not call `validate_mathtype_word_document` again for it. A render is incomplete until that report is `ok: true`. Call the validate tool only to re-check a document changed later, with the same manifest and the render's `existing_number_fields` and `existing_references`.
+7. Read the render result's `validation` (for a background job, `result.validation` from `get_mathtype_render_status` once it is `completed`). The bridge validates the saved file against the whole manifest before it publishes the output, so a successful render already carries the `ok: true` report; do not call `validate_mathtype_word_document` again for it. Require `ok: true` for the manifest rendered. When the user intentionally leaves other Word markers for a later pass, `partial_manifest: true` permits those unrelated placeholders. Its own targets must resolve. Report the portion actually validated. Call the validate tool only to re-check a document changed later, with the same manifest and the render's `existing_number_fields` and `existing_references`.
 8. Validation reads every saved equation and rejects one whose TeX MathType did not translate (red literal text) or whose symbol it could not map (a diamond), naming the equation and its TeX, and for red text the untranslated command. For complex fractions, matrices, accents, or nested scripts, still open/render the result and visually inspect the layout. Structural checks cannot prove typographic correctness.
 9. Report the output path, counts, native number/reference mechanism, validation result, and any limitations.
 
-## Mandatory PowerPoint workflow
+## PowerPoint equation creation and replacement
 
 1. Preserve the input PPTX and choose a distinct output path.
 2. Call `probe_mathtype_powerpoint` once per task. Stop and report the exact failed check when `powerpoint_ready` is false.
-3. Put each `{{MATH:id}}` marker alone in a top-level text box. PowerPoint does not support inline external objects.
+3. Put each `{{MATH:id}}` marker alone in a top-level, ungrouped text box. The result is a floating OLE object centered on the slide. Check for overlap with figures and columns in the supplied template.
 4. Create a presentation schema v1 manifest, apply [academic-equation-style.md](references/academic-equation-style.md), and read [powerpoint-workflow.md](references/powerpoint-workflow.md).
 5. Call `render_mathtype_powerpoint_presentation`. Its result carries the validation of the saved presentation, which must be `ok: true`; call `validate_mathtype_powerpoint_presentation` only to re-check a presentation changed later.
 6. Render every output slide and inspect the full-size image. Structural OLE checks do not prove legibility or absence of overlap.
 7. Report that the result contains editable floating MathType OLE objects and that Word-style dynamic numbering/references are unavailable in PPTX.
+
+## Visio drawing workflow
+
+Use [Visio workflow](references/visio-workflow.md) for marker placement, the JSON manifest and verification of the saved VSDX. Use a separate output drawing. Keep existing diagram text and connectors in place.
 
 ## MCP tools
 
@@ -82,6 +94,9 @@ Use the bundled local MCP server when available:
 - `probe_mathtype_powerpoint`: verify the desktop PowerPoint and MathType 7 integration.
 - `render_mathtype_powerpoint_presentation`: replace marker-only text boxes with centered, editable MathType OLE objects.
 - `validate_mathtype_powerpoint_presentation`: verify expected named OLE objects, centering, and resolved markers.
+- `probe_mathtype_visio`: check Visio and MathType prerequisites.
+- `render_mathtype_visio_drawing`: render a separate editable VSDX.
+- `validate_mathtype_visio_drawing`: verify saved embedded equations.
 
 If MCP is unavailable, run the same bridge and job runner directly from the plugin root. Render through the job runner, which batches, checkpoints, and resumes exactly like `render_mathtype_word_document`; run the same `render` command again to resume:
 
@@ -106,7 +121,7 @@ Without Python, `-Action render` on the bridge renders in one Word session; use 
 - Map `display` to `layout: "display", numbered: false`.
 - Map `display_numbered` to `layout: "display", numbered: true`.
 - Map each `reference` occurrence to its own unique `references[].marker`; multiple markers may target the same numbered equation.
-- Promote a display to `display_numbered` when the full-document scan finds a specific later reference to it.
+- For authored equations, promote a display to `display_numbered` when a passage in scope needs a dynamic reference to it. Preserve any explicit numbering scope.
 - Only display equations may set `numbered: true`. Never create a reference to an unnumbered equation.
 - Every reference target must exist and be numbered.
 - Keep TeX on one line. Prefer MathType-compatible TeX primitives, and avoid the commands MathType does not translate ([troubleshooting.md](references/troubleshooting.md#tex-that-toggle-tex-does-not-translate)), such as `\bm`, `\widetilde`, `\lvert`, `\iff`, `\Longrightarrow`, `\lceil`, and `aligned`. Put an accent inside a bold command (`\boldsymbol{\tilde{M}}`, `\mathbf{\hat{x}}`), not around it: Word's PDF export drops an accent drawn around a bold symbol. Do not depend on document preambles, user macros, packages, `\label`, or `\ref`.
@@ -136,7 +151,7 @@ The bridge temporarily suppresses blocking dialogs during headless automation, r
 - Use markers for deterministic edits. If the document has no markers, create a working copy and insert unique markers at the intended ranges before rendering.
 - Rendering converts only the marked ranges: existing MathType objects stay byte-identical, and validation expects the document's existing numbers and references plus the manifest's (`existing_number_fields` and `existing_references` in the render result).
 - Never use broad find/replace on TeX fragments or equation text.
-- After reordering or deleting numbered equations, call `update_mathtype_word_fields`, then validate again.
+- After moving or deleting numbered equations, update fields into a working copy and validate again. Compare each affected reference’s displayed number with its target `ZEqnNum…` bookmark in the saved file, especially when the reference precedes its target. If a valid target has a stale displayed number, run `update_mathtype_word_fields` once more into another working copy and recheck. If it still disagrees, report the exact reference and target before delivery.
 - Do not unlink, flatten, or convert the MathType fields or OLE objects.
 - Do not overwrite a locked file. Ask the user to close it or select another output path.
 
@@ -163,7 +178,7 @@ Treat any of these as a failed deliverable:
 - A numbered equation without `MACROBUTTON MTPlaceRef`, hidden/current `SEQ MTEqn`, or parentheses.
 - A current `MTSec` or `MTChap` component in a number.
 - A reference without `GOTOBUTTON`, nested `REF`, or a live `ZEqnNum...` bookmark.
-- Remaining `{{MATH:...}}`, `{{EQREF:...}}`, or `equation reference goes here` text.
+- An unresolved equation or reference marker in the requested scope, or unresolved markers elsewhere in a final full-manuscript validation.
 - Non-sequential equation values starting from 1.
 - `Error! Reference source not found.`
 - A manifest equation whose MathType object holds untranslated TeX (red text) or an unmapped symbol (a diamond).

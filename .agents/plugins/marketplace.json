@@ -1,11 +1,11 @@
 {
-  "name": "mathtype-for-word",
+  "name": "mathtype-for-office",
   "interface": {
-    "displayName": "MathType for Word and PowerPoint"
+    "displayName": "MathType for Office"
   },
   "plugins": [
     {
-      "name": "mathtype-for-word",
+      "name": "mathtype-for-office",
       "source": {
         "source": "local",
         "path": "./"

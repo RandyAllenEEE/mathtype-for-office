@@ -1,5 +1,8 @@
 # MathType for Word 與 PowerPoint
 
+這個 fork 支援 Word、PowerPoint 和 Visio VSDX。Visio 以可編輯的 MathType OLE 取代獨立標記圖形，請參閱 [Visio 工作流程](skills/mathtype-for-office/references/visio-workflow.md)。本分支從 Windows Equation.DSMT4 COM 註冊讀取 MathType 的安裝位置。
+
+
 [English](README.md)
 
 可安裝的 AI Agent skill、Codex/Claude plugin 與 MCP server，用於在 Microsoft Word 與 PowerPoint 建立可編輯的 MathType 7 公式；Word 文件另支援 MathType 原生公式編號與動態交叉引用。
@@ -70,12 +73,12 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
 若要在 Claude Code、Claude Desktop、Codex 或 ChatGPT Desktop 使用本工具，貼上以下 prompt，Agent 會依目前環境完成設定：
 
 ```text
-從 https://github.com/felimet/mathtype-for-word 安裝或升級 MathType for Word and PowerPoint toolkit。偵測我目前可用的終端機，並使用 PowerShell 7、Windows 上的 Bash，包括 Git Bash，或 CMD。不可在 Windows PowerShell 5.1 執行 Office bridge；若目前為 5.1，切換至 Git Bash 或 CMD，再呼叫 Windows pwsh.exe。從 WSL Bash 執行時，呼叫 Windows pwsh.exe，不使用 Linux pwsh。若找不到 pwsh.exe，以 Windows powershell.exe 執行 scripts/ensure-pwsh.ps1，為目前使用者安裝 PowerShell 7，並告訴我安裝了什麼；若安裝失敗，停止執行並提示我依 https://learn.microsoft.com/zh-tw/powershell/scripting/install/microsoft-update-faq?view=powershell-7.6 安裝 PowerShell 7。確認桌面版 MathType for Windows ProductVersion 7.11.1.462，以及 Microsoft Word 與 PowerPoint 桌面版均可使用；Codex 與 Claude Code 從 repository 的 marketplace 安裝或升級 plugin（`codex plugin marketplace add felimet/mathtype-for-word` 或 `codex plugin marketplace upgrade mathtype-for-word`，再執行 `codex plugin add mathtype-for-word@mathtype-for-word`；`claude plugin marketplace add felimet/mathtype-for-word` 或 `claude plugin marketplace update mathtype-for-word`，再執行 `claude plugin install` 或 `claude plugin update mathtype-for-word@mathtype-for-word`），不要另外複製 skill 或手動註冊 MCP server；若已有手動註冊或複製的 skill，先告訴我並在移除前詢問我；其他平台安裝可攜式 skill 並註冊本機 stdio MCP server；執行兩項 MathType probe 與 repository 測試、保留既有 Agent 設定，並列出所有異動檔案。輸出未包含可編輯 Equation.DSMT4 物件或 validation 未回傳 ok: true 時，不得宣稱完成。
+從 https://github.com/RandyAllenEEE/mathtype-for-office 安裝或升級 MathType for Office。偵測我目前可用的終端機，並使用 PowerShell 7、Windows 上的 Bash，包括 Git Bash，或 CMD。不可在 Windows PowerShell 5.1 執行 Office bridge；若目前為 5.1，切換至 Git Bash 或 CMD，再呼叫 Windows pwsh.exe。從 WSL Bash 執行時，呼叫 Windows pwsh.exe，不使用 Linux pwsh。若找不到 pwsh.exe，以 Windows powershell.exe 執行 scripts/ensure-pwsh.ps1，為目前使用者安裝 PowerShell 7，並告訴我安裝了什麼；若安裝失敗，停止執行並提示我依 https://learn.microsoft.com/zh-tw/powershell/scripting/install/microsoft-update-faq?view=powershell-7.6 安裝 PowerShell 7。確認桌面版 MathType for Windows 以及任務所需的 Office 應用程式均可使用；Codex 與 Claude Code 從 repository 的 marketplace 安裝或升級 plugin（`codex plugin marketplace add RandyAllenEEE/mathtype-for-office` 或 `codex plugin marketplace upgrade mathtype-for-office`，再執行 `codex plugin add mathtype-for-office@mathtype-for-office`；`claude plugin marketplace add RandyAllenEEE/mathtype-for-office` 或 `claude plugin marketplace update mathtype-for-office`，再執行 `claude plugin install` 或 `claude plugin update mathtype-for-office@mathtype-for-office`），不要另外複製 skill 或手動註冊 MCP server；若已有手動註冊或複製的 skill，先告訴我並在移除前詢問我；其他平台安裝可攜式 skill 並註冊本機 stdio MCP server；執行對應的 MathType probe 與 repository 測試、保留既有 Agent 設定，並列出所有異動檔案。輸出未包含可編輯 Equation.DSMT4 物件或 validation 未回傳 ok: true 時，不得宣稱完成。
 ```
 
 再告訴 Agent 要處理的 DOCX 或 PPTX，以及需要建立的公式。
 
-各平台 skill 位置與 MCP 設定見[安裝矩陣](skills/mathtype-for-word/references/installation-matrix.md)。
+各平台 skill 位置與 MCP 設定見[安裝矩陣](skills/mathtype-for-office/references/installation-matrix.md)。
 
 ## 將 Skill 與 MCP 加入各 AI Agent
 
@@ -86,23 +89,23 @@ powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File 
 從本 repository 的 marketplace 安裝 plugin。Plugin 內含 skill 與 MCP server，從安裝資料夾啟動 server，設定 1200 秒工具上限，並轉送 `MATHTYPE_*` 設定：
 
 ```console
-codex plugin marketplace add felimet/mathtype-for-word
-codex plugin add mathtype-for-word@mathtype-for-word
+codex plugin marketplace add RandyAllenEEE/mathtype-for-office
+codex plugin add mathtype-for-office@mathtype-for-office
 ```
 
-升級時執行 `codex plugin marketplace upgrade mathtype-for-word`，再執行一次 `codex plugin add`。安裝或升級後重新啟動 Codex。
+升級時執行 `codex plugin marketplace upgrade mathtype-for-office`，再執行一次 `codex plugin add`。安裝或升級後重新啟動 Codex。
 
-若要改為手動註冊，將 `skills/mathtype-for-word` 複製至 `%USERPROFILE%\.codex\skills\mathtype-for-word` 或 `%USERPROFILE%\.agents\skills\mathtype-for-word`，再註冊 MCP server：
+若要改為手動註冊，將 `skills/mathtype-for-office` 複製至 `%USERPROFILE%\.codex\skills\mathtype-for-office` 或 `%USERPROFILE%\.agents\skills\mathtype-for-office`，再註冊 MCP server：
 
 ```console
-codex mcp add mathtype-for-word -- python "<REPO_ROOT>\scripts\mcp_server.py"
-codex mcp get mathtype-for-word
+codex mcp add mathtype-for-office -- python "<REPO_ROOT>\scripts\mcp_server.py"
+codex mcp get mathtype-for-office
 ```
 
 Codex 預設在 300 秒後結束一次工具呼叫，渲染中的單一 Word session 可能更久。請在 `%USERPROFILE%\.codex\config.toml` 的該 server 項目加上與 plugin 相同的上限；需要多個 session 的 manifest 仍應在背景執行（`background: true`）：
 
 ```toml
-[mcp_servers.mathtype-for-word]
+[mcp_servers.mathtype-for-office]
 tool_timeout_sec = 1200
 ```
 
@@ -115,29 +118,29 @@ Plugin 與手動註冊擇一使用：以 `codex mcp add` 註冊的同名 server 
 從本 repository 的 marketplace 安裝 plugin：
 
 ```console
-claude plugin marketplace add felimet/mathtype-for-word
-claude plugin install mathtype-for-word@mathtype-for-word
+claude plugin marketplace add RandyAllenEEE/mathtype-for-office
+claude plugin install mathtype-for-office@mathtype-for-office
 ```
 
-升級時執行 `claude plugin marketplace update mathtype-for-word` 與 `claude plugin update mathtype-for-word@mathtype-for-word`。
+升級時執行 `claude plugin marketplace update mathtype-for-office` 與 `claude plugin update mathtype-for-office@mathtype-for-office`。
 
-若要改為手動註冊，將 `skills/mathtype-for-word` 複製至 `%USERPROFILE%\.claude\skills\mathtype-for-word`，再註冊 MCP server：
+若要改為手動註冊，將 `skills/mathtype-for-office` 複製至 `%USERPROFILE%\.claude\skills\mathtype-for-office`，再註冊 MCP server：
 
 ```console
-claude mcp add --scope user mathtype-for-word -- python "<REPO_ROOT>\scripts\mcp_server.py"
-claude mcp get mathtype-for-word
+claude mcp add --scope user mathtype-for-office -- python "<REPO_ROOT>\scripts\mcp_server.py"
+claude mcp get mathtype-for-office
 ```
 
 Plugin 與手動註冊擇一使用，否則 Claude Code 會載入兩個 server 與兩份 skill。安裝或升級後重新啟動 Claude Code。
 
 ### Claude Desktop
 
-於 **Customize > Skills** 上傳 `dist/mathtype-for-word.skill`。再將下列 server 合併至 `%APPDATA%\Claude\claude_desktop_config.json`，不可覆蓋其他既有 server，完成後重新啟動 Claude Desktop：
+於 **Customize > Skills** 上傳 `dist/mathtype-for-office.skill`。再將下列 server 合併至 `%APPDATA%\Claude\claude_desktop_config.json`，不可覆蓋其他既有 server，完成後重新啟動 Claude Desktop：
 
 ```json
 {
   "mcpServers": {
-    "mathtype-for-word": {
+    "mathtype-for-office": {
       "command": "python",
       "args": ["<REPO_ROOT>\\scripts\\mcp_server.py"]
     }
@@ -168,7 +171,7 @@ ChatGPT 無法直接連接本專案隨附的本機 stdio MCP 命令；必須建�
 
 使用 MathType 樣式或 MathML `mathvariant` 表達數學語意，不可以 Unicode 外觀字元模擬粗體或斜體。除非期刊或使用者另有指定，保留文件既有的數學字型家族。IEEE 要求變數在正文與公式中均維持斜體、向量使用粗體、函數使用正體。詳見 [IEEE Mathematics Style Guide](https://journals.ieeeauthorcenter.ieee.org/wp-content/uploads/sites/7/Editing-Mathematics.pdf)及 [IEEE Math Typesetting Guide](https://journals.ieeeauthorcenter.ieee.org/wp-content/uploads/sites/7/IEEE-Math-Typesetting-Guide-for-LaTeX-Users.pdf)。
 
-雙語公式引導、符號定義及完整排版規則見[學術公式樣式參考](skills/mathtype-for-word/references/academic-equation-style.md)。
+雙語公式引導、符號定義及完整排版規則見[學術公式樣式參考](skills/mathtype-for-office/references/academic-equation-style.md)。
 
 ## 支援格式
 
@@ -203,7 +206,7 @@ Bridge 會保留來源檔，先驗證同層暫存 Office 檔，再以原子方�
 
 | 路徑 | 用途 |
 |---|---|
-| `skills/mathtype-for-word/` | 跨 Agent skill、參考資料及 launcher |
+| `skills/mathtype-for-office/` | 跨 Agent skill、參考資料及 launcher |
 | `scripts/` | Office automation bridge、MCP server 及封裝程式 |
 | `config/defaults.json` | Word 公式編號預設設定 |
 | `evals/fixtures/` | 真實繁中、英文 DOCX/PPTX 評測輸入 |
@@ -216,7 +219,7 @@ Bridge 會保留來源檔，先驗證同層暫存 Office 檔，再以原子方�
 python scripts/package_plugin.py
 ```
 
-命令會產生 `dist/mathtype-for-word-plugin.zip` 及 SHA-256 檔。獨立 skill 套件為 `dist/mathtype-for-word.skill`。
+命令會產生 `dist/mathtype-for-office-plugin.zip` 及 SHA-256 檔。獨立 skill 套件為 `dist/mathtype-for-office.skill`。
 
 ## 問題回報與交流
 

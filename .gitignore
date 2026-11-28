@@ -29,7 +29,7 @@ mathtype-for-word-workspace/
 # Keep release artifacts while ignoring unrelated distribution files.
 *.skill
 dist/*
-!dist/mathtype-for-word.skill
-!dist/mathtype-for-word.skill.sha256
-!dist/mathtype-for-word-plugin.zip
-!dist/mathtype-for-word-plugin.zip.sha256
+!dist/mathtype-for-office.skill
+!dist/mathtype-for-office.skill.sha256
+!dist/mathtype-for-office-plugin.zip
+!dist/mathtype-for-office-plugin.zip.sha256

@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('probe', 'probe-pptx', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup')]
+    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup')]
     [string]$Action,
 
     [string]$InputPath,
@@ -531,8 +531,8 @@ function Get-OfficeTemporaryPath {
     param([Parameter(Mandatory)][string]$Destination)
     $fullPath = [IO.Path]::GetFullPath($Destination)
     $extension = [IO.Path]::GetExtension($fullPath).ToLowerInvariant()
-    if ($extension -notin @('.docx', '.pptx')) {
-        throw "Temporary Office output must use .docx or .pptx: $fullPath"
+    if ($extension -notin @('.docx', '.pptx', '.vsdx')) {
+        throw "Temporary Office output must use .docx, .pptx or .vsdx: $fullPath"
     }
     $name = [IO.Path]::GetFileNameWithoutExtension($fullPath)
     return Join-Path (Split-Path -Parent $fullPath) ".$name.$($script:RunToken).tmp$extension"
@@ -545,8 +545,8 @@ function Remove-OfficeTemporaryArtifacts {
     )
     $fullPath = [IO.Path]::GetFullPath($Destination)
     $extension = [IO.Path]::GetExtension($fullPath).ToLowerInvariant()
-    if ($extension -notin @('.docx', '.pptx')) {
-        throw "Cleanup target must use .docx or .pptx: $fullPath"
+    if ($extension -notin @('.docx', '.pptx', '.vsdx')) {
+        throw "Cleanup target must use .docx, .pptx or .vsdx: $fullPath"
     }
     $parent = Split-Path -Parent $fullPath
     $currentPath = Get-OfficeTemporaryPath -Destination $fullPath
@@ -885,7 +885,7 @@ function Read-PresentationManifest {
 }
 
 function Assert-PresentationManifest {
-    param([Parameter(Mandatory)]$Manifest)
+    param([Parameter(Mandatory)]$Manifest, [switch]$TexOnly)
     $ids = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $markers = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($equation in @($Manifest.equations)) {
@@ -898,9 +898,11 @@ function Assert-PresentationManifest {
         if (-not $markers.Add([string]$equation.marker)) { throw "Duplicate presentation marker: $($equation.marker)" }
         if ([string]::IsNullOrWhiteSpace($equation.tex)) { throw "Presentation equation '$($equation.id)' requires TeX for silent conversion." }
         if ([string]$equation.tex -match '[\r\n]') { throw "Presentation equation '$($equation.id)' TeX must be one line." }
-        if ([string]::IsNullOrWhiteSpace($equation.mathml)) { throw "Presentation equation '$($equation.id)' requires Presentation MathML." }
-        if ([string]$equation.mathml -notmatch '^\s*<math\b' -or [string]$equation.mathml -notmatch '</math>\s*$') {
-            throw "Presentation equation '$($equation.id)' mathml must contain one complete MathML math element."
+        if (-not $TexOnly) {
+            if ([string]::IsNullOrWhiteSpace($equation.mathml)) { throw "Presentation equation '$($equation.id)' requires Presentation MathML." }
+            if ([string]$equation.mathml -notmatch '^\s*<math\b' -or [string]$equation.mathml -notmatch '</math>\s*$') {
+                throw "Presentation equation '$($equation.id)' mathml must contain one complete MathML math element."
+            }
         }
         if ($null -ne $equation.height_points) {
             $height = [double]$equation.height_points
@@ -1379,7 +1381,6 @@ function Add-MathTypeEquationToSlide {
         [Parameter(Mandatory)]$Slide,
         [Parameter(Mandatory)][double]$Top
     )
-    $height = if ($null -ne $Equation.height_points) { [double]$Equation.height_points } else { 32.0 }
     $shape = $null
     $shapeRange = $null
     $wordShape = $null
@@ -1438,8 +1439,10 @@ function Add-MathTypeEquationToSlide {
         if ([string]::IsNullOrWhiteSpace($actualSignature) -or $actualSignature -ne $expectedSignature) {
             throw "MathML text signature mismatch: expected '$expectedSignature', got '$actualSignature'."
         }
-        $shape.LockAspectRatio = -1
-        $shape.Height = $height
+        if ($null -ne $Equation.height_points) {
+            $shape.LockAspectRatio = -1
+            $shape.Height = [double]$Equation.height_points
+        }
         $shape.Left = ($script:Presentation.PageSetup.SlideWidth - $shape.Width) / 2
         $shape.Top = $Top
         $shape.Name = "MathType_$($Equation.id)"
@@ -1620,9 +1623,34 @@ function Invoke-ValidatePptx {
     if (-not $report.ok) { exit 3 }
 }
 
+function Get-MathTypeExecutablePath {
+    $standardPath = 'C:\Program Files (x86)\MathType\MathType.exe'
+    $classKey = Get-Item -LiteralPath 'Registry::HKEY_CLASSES_ROOT\Equation.DSMT4\CLSID' -ErrorAction SilentlyContinue
+    if ($null -eq $classKey) { return $standardPath }
+    $classId = $classKey.GetValue('')
+    if (-not $classId) { return $standardPath }
+
+    $serverKey = Get-Item -LiteralPath "Registry::HKEY_CLASSES_ROOT\CLSID\$classId\LocalServer32" -ErrorAction SilentlyContinue
+    if ($null -ne $serverKey) {
+        foreach ($valueName in @('ServerExecutable', '')) {
+            $commandLine = $serverKey.GetValue($valueName)
+            # LocalServer32 may be a quoted or unquoted executable path followed by COM switches.
+            if ($commandLine -match '^\s*(?:"(?<path>[^"]+\.exe)"|(?<path>[^"]+?\.exe))(?=\s|$)') {
+                $candidate = [Environment]::ExpandEnvironmentVariables($Matches['path'])
+                if ([IO.Path]::IsPathFullyQualified($candidate) -and
+                    [IO.Path]::GetFileName($candidate) -ieq 'MathType.exe' -and
+                    (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+                    return $candidate
+                }
+            }
+        }
+    }
+    return $standardPath
+}
+
 function Invoke-Probe {
-    param([switch]$PowerPointRequired)
-    $mathTypeExe = 'C:\Program Files (x86)\MathType\MathType.exe'
+    param([switch]$PowerPointRequired, [switch]$VisioRequired)
+    $mathTypeExe = Get-MathTypeExecutablePath
     $wordTemplate = 'C:\Program Files\Microsoft Office\root\Office16\STARTUP\MathType Commands 2016.dotm'
     $progId = $null
     try { $progId = (Get-ItemProperty -LiteralPath 'Registry::HKEY_CLASSES_ROOT\Equation.DSMT4').'(default)' } catch {}
@@ -1678,10 +1706,22 @@ function Invoke-Probe {
         $wordReady -and $checks.powerpoint_com -and $checks.mathtype_powerpoint_addin_loaded
     }
     else { $null }
+    $actionName = if ($PowerPointRequired) { 'probe-pptx' } elseif ($VisioRequired) { 'probe-visio' } else { 'probe' }
     $ready = if ($PowerPointRequired) { $powerPointReady } else { $wordReady }
+    if ($VisioRequired) {
+        $checks['visio_com'] = $false
+        try {
+            Connect-Visio
+            $checks['visio_version'] = [string]$script:Visio.Version
+            $checks['visio_com'] = $true
+        } catch { $checks['visio_error'] = $_.Exception.Message }
+        finally { Stop-Visio }
+        $ready = $wordReady -and $checks.visio_com
+        $checks['visio_ready'] = $ready
+    }
     Write-JsonResult ([ordered]@{
         ok = $ready
-        action = if ($PowerPointRequired) { 'probe-pptx' } else { 'probe' }
+        action = $actionName
         word_ready = $wordReady
         powerpoint_ready = $powerPointReady
         checks = $checks
@@ -2372,11 +2412,16 @@ function Invoke-Cleanup {
     if ($cleanup.current_run_remaining) { exit 4 }
 }
 
+$visioAction = $Action -in @('probe-visio', 'render-vsdx', 'validate-vsdx')
+if ($visioAction) { . (Join-Path $PSScriptRoot 'mathtype-visio.ps1') }
 try {
-    if (@('render', 'render-pptx', 'configure-defaults') -contains $Action) { Enter-BridgeLock }
+    if (@('render', 'render-pptx', 'render-vsdx', 'configure-defaults') -contains $Action) { Enter-BridgeLock }
     switch ($Action) {
         'probe' { Invoke-Probe }
         'probe-pptx' { Invoke-Probe -PowerPointRequired }
+        'probe-visio' { Invoke-Probe -VisioRequired }
+        'render-vsdx' { Invoke-Visio }
+        'validate-vsdx' { Invoke-Visio -ValidateOnly }
         'configure-defaults' { Invoke-ConfigureDefaults }
         'check-manifest' { Invoke-CheckManifest }
         'scan' { Invoke-Scan }
@@ -2395,6 +2440,7 @@ catch {
     exit 1
 }
 finally {
+    if ($visioAction) { Stop-Visio }
     Stop-PowerPoint
     Stop-Word
     try { Restore-MathTypePreferences } catch { Write-Log -Level WARN -Message $_.Exception.Message }

@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "mathtype-for-word": {
+    "mathtype-for-office": {
       "command": "python",
       "args": [
         "scripts/mcp_server.py"

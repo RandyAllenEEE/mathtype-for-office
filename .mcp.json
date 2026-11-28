@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "mathtype-for-word": {
+    "mathtype-for-office": {
       "command": "powershell.exe",
       "args": [
         "-NoLogo",

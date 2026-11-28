@@ -20,8 +20,7 @@ PowerPoint runs as a single instance, so the bridge attaches to the user's Power
       "id": "energy_relation",
       "marker": "{{MATH:energy_relation}}",
       "tex": "E=m c^2",
-      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow></math>",
-      "height_points": 32
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow></math>"
     }
   ]
 }
@@ -32,7 +31,7 @@ Rules:
 - Use unique stable ASCII IDs.
 - Supply one-line MathType-compatible `tex` for silent creation and one complete Presentation MathML `<math>` element for independent validation. Verify that both encode the same operators, scripts, fractions, radicals, accents, and identifiers.
 - Put each marker alone in one top-level text box. Grouped markers and markers embedded in prose are rejected.
-- Set `height_points` between 12 and 200. Omit it (or set it to `null`) to use 32 points.
+- Omit `height_points` or set it to `null` to keep the native size of the pasted MathType object. Set it between 12 and 200 only when a specific height is requested.
 - Keep descriptive prose in separate text boxes above and below the marker.
 
 ## Direct bridge commands

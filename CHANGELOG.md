@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+## [1.5.0] - 2026-11-29
+
+- Publish MathType for Office as a separate Git marketplace with the existing Word and PowerPoint workflows.
+- Resolve the MathType executable through its Windows COM registration for non-default installations.
+- Add Visio VSDX probe, render, and validation for editable MathType OLE equations.
+- Keep the native insertion size in Visio and in PowerPoint. PowerPoint still supports an explicit `height_points` override.
+
 ## [1.4.3] - 2026-11-08
 
 Validation catches equations that MathType did not translate, rendering into a document that already holds MathType

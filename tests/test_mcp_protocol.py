@@ -59,7 +59,7 @@ class McpProtocolTests(unittest.TestCase):
             }
         )
         self.assertEqual(response["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual(response["result"]["serverInfo"]["name"], "mathtype-for-word")
+        self.assertEqual(response["result"]["serverInfo"]["name"], "mathtype-for-office")
         self.assertIn("tools", response["result"]["capabilities"])
 
         tools_response = self.request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
@@ -69,6 +69,9 @@ class McpProtocolTests(unittest.TestCase):
             names,
             {
                 "probe_mathtype_word",
+                "probe_mathtype_visio",
+                "render_mathtype_visio_drawing",
+                "validate_mathtype_visio_drawing",
                 "probe_mathtype_powerpoint",
                 "configure_mathtype_word_defaults",
                 "render_mathtype_word_document",
@@ -220,7 +223,7 @@ class McpProtocolTests(unittest.TestCase):
 
     def test_shared_plugin_launcher(self) -> None:
         config = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
-        server = config["mcpServers"]["mathtype-for-word"]
+        server = config["mcpServers"]["mathtype-for-office"]
         for variable in ("CLAUDE_PLUGIN_ROOT", "PLUGIN_ROOT"):
             with self.subTest(variable=variable):
                 environment = os.environ.copy()
