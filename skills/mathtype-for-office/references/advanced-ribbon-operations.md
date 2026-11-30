@@ -9,11 +9,11 @@ The MathType Word ribbon exposes more commands than the deterministic render wor
 | Insert Inline Equation | Manifest equation with `layout: inline` | Supported; Toggle TeX creates `Equation.DSMT4`. |
 | Insert Display Equation | Manifest equation with `layout: display`, `numbered: false` | Supported. |
 | Insert Right-Numbered Display Equation | Manifest display with `numbered: true` | Supported; uses MathType native number fields plus center/right tab stops. |
-| Insert Equation Number | Render pipeline | Supported through `MTCommand_InsertEqnNum`, then normalized to `(n)`. |
+| Insert Equation Number | Render pipeline | Supported through `MTCommand_InsertEqnNum` using explicit task rules, otherwise a consistent template, otherwise `(n)` for new documents. |
 | Insert Equation Reference | Manifest reference | Supported through `MTCommand_InsertEqnRef` and `MTPlaceRef`. |
 | Update Equation Numbers | `update_mathtype_word_fields` | Supported; update then validate. |
 | Toggle TeX | Render pipeline | Supported for one-line MathType-compatible TeX. |
-| Format Equation Numbers | Packaged/default profile and field normalization | Supported for processed documents. Do not drive the localized dialog with simulated keystrokes. |
+| Format Equation Numbers | Native document format and scoped `word_options` | Preserve recognized chapter/section rules; use `apply_to: "document"` only for an explicitly requested document-wide change. Do not drive the localized dialog with simulated keystrokes. |
 | Previous/Next Equation browsing | Word UI only | Read/navigation action. Use only in an interactive session when the user asks to inspect equations manually. |
 | Insert Symbol palettes | MathType UI only | Interactive. Do not guess palette coordinates or automate mouse clicks. Prefer TeX conversion for deterministic symbols. |
 | Equation Preferences | MathType UI or reviewed preference file | Interactive/global. Do not change document-wide typography without explicit scope and a preserved source. |

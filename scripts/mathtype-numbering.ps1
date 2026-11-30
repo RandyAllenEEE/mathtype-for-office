@@ -343,12 +343,30 @@ function Set-WordNumberFont($Field) {
 
 function Update-WordNativeFields {
     # Targets first, then references; repeat for references occurring before their targets.
+    $updates=[System.Collections.Generic.List[object]]::new()
     for($pass=0;$pass -lt 2;$pass++) {
         foreach($root in $script:Document.StoryRanges) {
-            $range=$root
-            while($null -ne $range){$null=$range.Fields.Update();$next=$range.NextStoryRange;Release-ComObject $range;$range=$next}
+            $range=$root;$rangeIndex=0
+            while($null -ne $range) {
+                $rangeIndex++
+                try {
+                    $storyType=[int]$range.StoryType
+                    $code=[int]$range.Fields.Update()
+                    $updates.Add([ordered]@{pass=($pass+1);story_type=$storyType;range_index=$rangeIndex;result=$code})
+                    $next=$range.NextStoryRange
+                } finally {Release-ComObject $range}
+                $range=$next
+            }
         }
     }
+    # First-pass forward-reference errors can be resolved by the second pass.
+    # Keep both passes' raw diagnostics; only unresolved final-pass errors determine status.
+    $errors=@($updates.ToArray() | Where-Object {$_.pass -eq 2 -and $_.result -ne 0})
+    $script:WordFieldUpdateReport=[ordered]@{
+        ok=($errors.Count -eq 0);result=$(if($errors.Count){[int]$errors[0].result}else{0})
+        passes=2;updates=$updates.ToArray();errors=$errors
+    }
+    # No pipeline output: render/save callers retain their existing behavior.
 }
 
 function Get-WordNativeFieldIssues {

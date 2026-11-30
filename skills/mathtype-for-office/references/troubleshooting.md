@@ -9,7 +9,7 @@
 | Validation names an equation that `kept untranslated TeX as red text` or `drew … unmapped symbol(s) as a diamond` | Toggle TeX accepted TeX it cannot translate; the object exists and every structural check passes | Replace the command with a form from [TeX that Toggle TeX does not translate](#tex-that-toggle-tex-does-not-translate) and render again from the preserved input. |
 | Toggle TeX creates no object for TeX that starts with a vertical bar | MathType 7.11.1.462 converts no TeX whose first character is a vertical bar | See [TeX that Toggle TeX does not translate](#tex-that-toggle-tex-does-not-translate). |
 | Toggle TeX creates Word OMath | Word conversion was used instead of MathType | Remove the OMath result and rerun through `MTCommand_TeXToggle`. |
-| Number is `(1.1)` | Existing MathType format includes section number | Render through the bridge; it removes current `MTSec`/`MTChap` components while preserving `MTPlaceRef`. |
+| Number is `(1.1)` | The native format includes a chapter/section component; this may be the intended template rule | Inspect the numbering rules first. Preserve valid `MTChap`/`MTSec`; only an explicitly requested simple format removes those components while preserving `MTPlaceRef`. See [native numbering rules](numbering-and-references.md#inspect-and-choose-rules). |
 | `MTReference` remains | The target `MTPlaceRef` action did not complete | Do not type over it; retry against a native numbered equation. |
 | `Error! Reference source not found.` | A `ZEqnNum...` bookmark was deleted or the field was copied incorrectly | Recreate the reference through MathType; do not hand-edit the bookmark. |
 | Output is locked | Word or another process has the DOCX open | Close it or choose a new output path. |

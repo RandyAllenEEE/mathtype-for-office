@@ -264,3 +264,9 @@ Three existing local commands are also MCP tools, bringing the total from 16 to 
 The Version 1.7.0 section above describes the historical local-only surface. This migration retains every original workflow section and reference, with only necessary interface/path/version adaptations. The [migration map](tests/SKILL-MIGRATION.md) and exact baseline tests track coverage. Numbering, generation, repair, batch and visual engines are preserved; no background task system is added.
 
 Upgrade the existing marketplace/plugin using the commands in the installation section; do not duplicate the server registration. Verify the installed revision and 1.8.0 version, discover all four skills and 19 MCP tools, and actually call the new tools. Exported previews still require actual image inspection and a hash-bound review record; machine, visual and untested cases are reported separately. [1.8.0 verification](tests/MIGRATION-QUALIFICATION.md) records the tested environment and evidence.
+
+## Version 1.8.1: preservation corrections
+
+Word field updates now retain actual per-story/per-pass return values and report the final reopened refresh. Unresolved errors return failure and identify the saved copy as diagnostic; first-pass errors resolved on pass two do not cause a false failure. Native MathType validation and actual visual review remain separate.
+
+Inherited simple-number-only advice now follows the existing explicit/template/default chapter rules. The complete upstream standalone/EndNote output coordination rules and their original assertions are restored, with current names and protection for review evidence and recovery checkpoints. See [bounded corrections and verification](tests/PRESERVATION-CORRECTIONS.md). The four skills, 19 tools, existing input schemas and generation/batch/repair paths remain compatible.

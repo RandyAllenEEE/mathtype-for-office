@@ -4,7 +4,7 @@ description: Word DOCX 中的 MathType 公式创建与局部替换、原生右�
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.8.0
+  version: 1.8.1
 ---
 
 # MathType for Word
@@ -20,3 +20,5 @@ metadata:
 5. 按[视觉验收](../mathtype-for-office/references/visual-verification.md)实际读取保存重开的页面和公式图，再调用 `record_mathtype_visual_review`。分别报告机器验证、实际审阅、未覆盖项。
 
 工具参数与兼容回退见[MCP 工具](../mathtype-for-office/references/mcp-tools.md)及[本地命令](../mathtype-for-office/references/local-commands.md)。失败处理见[共同约束](../mathtype-for-office/references/common-workflow.md)，其他资料见[参考索引](../mathtype-for-office/references/reference-index.md)。
+
+刷新域后同时读取原生 `validation` 和[域更新诊断](../mathtype-for-office/references/numbering-and-references.md#word-field-update-diagnostics-181)。若返回 `ok: false`、`fields_update.ok: false` 或非零 `fields_update_result`，报告具体范围及原始状态，保存的副本仅供诊断，不宣称更新完成，也不扩大范围去修复无关域。

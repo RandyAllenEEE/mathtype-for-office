@@ -55,6 +55,16 @@ class StaticContractTests(unittest.TestCase):
             "When a joint EndNote and MathType workflow is explicitly requested",
             "one shared working copy",
             "validate the final copy for both operations",
+            "## Shared output coordination",
+            "user's current working directory",
+            "Operate as a complete standalone skill",
+            "Do not assume, require, install, or prompt for `endnote-for-word`",
+            "mathtype-for-office-manifest.json",
+            "<source-stem>-mathtype-endnote.docx",
+            "Verify that `endnote-for-word` is available",
+            "complete only the MathType scope",
+            "one shared final DOCX",
+            "validate the final shared document with both skills",
         ):
             self.assertIn(phrase, text)
 
@@ -324,7 +334,7 @@ class StaticContractTests(unittest.TestCase):
                     self.assertTrue(same(skill.read(f"mathtype-for-office/{name}"), path))
 
     def test_release_versions_are_aligned(self) -> None:
-        expected = "1.8.0"
+        expected = "1.8.1"
         expected_author = "Jia-Ming Zhou (Felimet)"
         for path in (
             ROOT / ".claude-plugin" / "plugin.json",

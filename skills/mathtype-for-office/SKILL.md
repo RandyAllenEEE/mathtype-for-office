@@ -4,7 +4,7 @@ description: 处理 MathType 任务的兼容总入口；软件尚不明确、涉
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.8.0
+  version: 1.8.1
 ---
 
 # MathType for Office

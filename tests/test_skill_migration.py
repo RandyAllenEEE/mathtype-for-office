@@ -13,11 +13,29 @@ sys.path.insert(0,str(ROOT/'scripts'))
 import mcp_server
 
 BASELINE=json.loads((ROOT/'tests/fixtures/skill-migration-1.7.0.json').read_text(encoding='utf-8'))
+CORRECTIONS=json.loads((ROOT/'tests/fixtures/preservation-corrections-1.8.1.json').read_text(encoding='utf-8'))
 NAMES={'mathtype-for-office','mathtype-word','mathtype-powerpoint','mathtype-visio'}
 
 
 def normalized_digest(path):
-    return hashlib.sha256(path.read_bytes().replace(b'\r\n',b'\n')).hexdigest()
+    data=path.read_bytes().replace(b'\r\n',b'\n')
+    relative=path.relative_to(ROOT).as_posix()
+    if any(item['path']==relative for item in CORRECTIONS['replacements']):
+        data=restore_authorized_corrections(relative,data.decode('utf-8')).encode('utf-8')
+    return hashlib.sha256(data).hexdigest()
+
+
+def restore_authorized_corrections(relative,text):
+    # Reverse only the five explicitly reviewed corrections; preserve the original baseline hashes.
+    for item in CORRECTIONS['replacements']:
+        if item['path']!=relative: continue
+        before,after=item['before'],item['after']
+        if not isinstance(after,str) or not after or not before or before==after or not item['reason']:
+            raise AssertionError('Invalid bounded correction: '+relative)
+        if text.count(after)!=1:
+            raise AssertionError('Correction no longer matches exactly once: '+relative)
+        text=text.replace(after,before,1)
+    return text
 
 
 def links(path):
@@ -40,12 +58,30 @@ class SkillMigrationTests(unittest.TestCase):
     def test_original_references_are_complete_unchanged_prefixes(self):
         self.assertEqual(len(BASELINE['references']),10)
         for name,item in BASELINE['references'].items():
-            text=(ROOT/name).read_text(encoding='utf-8')[:item['characters']]
+            current=restore_authorized_corrections(name,(ROOT/name).read_text(encoding='utf-8'))
+            text=current[:item['characters']]
             self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),item['sha256_lf'],name)
 
     def test_engines_and_upstream_evaluations_are_unchanged(self):
         for name,expected in {**BASELINE['protected_files'],**BASELINE['eval_files']}.items():
             self.assertEqual(normalized_digest(ROOT/name),expected,name)
+
+    def test_corrections_are_limited_to_the_authorized_functions_and_table_rows(self):
+        self.assertEqual(CORRECTIONS['source_commit'],'bdbd1b5408e6ad96bbb70a689d09ad042a56d949')
+        self.assertEqual(len(CORRECTIONS['replacements']),5)
+        self.assertEqual(sorted(item['path'] for item in CORRECTIONS['replacements']),[
+            'scripts/mathtype-numbering.ps1','scripts/mathtype-word.ps1',
+            'skills/mathtype-for-office/references/advanced-ribbon-operations.md',
+            'skills/mathtype-for-office/references/advanced-ribbon-operations.md',
+            'skills/mathtype-for-office/references/troubleshooting.md'])
+
+    def test_upstream_output_coordination_rules_are_restored_in_full(self):
+        self.assertEqual(CORRECTIONS['upstream_output_source'],'a5b5abb69a6e181461118a83eb5030f0b8c02d0c')
+        rules=CORRECTIONS['upstream_output_rules']
+        self.assertEqual(len(rules),8)
+        text=(ROOT/'skills/mathtype-for-office/references/common-workflow.md').read_text(encoding='utf-8')
+        for rule in rules:
+            self.assertIn(rule.replace('mathtype-for-word','mathtype-for-office'),text)
 
     def test_original_sixteen_tool_interfaces_are_identical(self):
         actual={t['name']:t for t in mcp_server.TOOLS}

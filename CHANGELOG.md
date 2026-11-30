@@ -5,6 +5,13 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
 
+## [1.8.1] - 2026-11-30
+
+- Preserve real Word field-update return codes for every story range and both refresh passes. Report the final reopened refresh; unresolved errors fail the update result and identify the saved copy as diagnostic.
+- Correct inherited simple-only numbering advice while preserving valid chapter/section fields, template rules and scoped formatting.
+- Restore the upstream standalone/EndNote output coordination rules and their original assertions, retaining current naming, explicit paths, existing authorizations and visual-evidence protection.
+- Record the five authorized source/document corrections against the unchanged 1.7 baseline; keep the remaining content, engines, tool schemas and evaluation materials protected.
+
 ## [1.8.0] - 2026-11-30
 
 - Add three synchronous MCP adapters for native Word numbering inspection, offline recursive Visio scan and hash-bound selected Visio repair (19 tools total), directly reusing the existing CLI/runtime implementation.

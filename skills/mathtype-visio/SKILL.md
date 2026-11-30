@@ -4,7 +4,7 @@ description: Visio VSDX 的 MathType 公式插入、递归扫描、指定错乱�
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.8.0
+  version: 1.8.1
 ---
 
 # MathType for Visio

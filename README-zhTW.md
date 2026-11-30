@@ -247,3 +247,9 @@ python scripts/package_plugin.py
 上方 1.7.0 小節記錄歷史上的本地命令入口。1.8.0 僅搬移完整正文並適配必要路徑、介面及版本，不精簡或刪減既有流程、範例、約束及測試；見[遷移對應表](tests/SKILL-MIGRATION.md)與[工具參數](skills/mathtype-for-office/references/mcp-tools.md)。
 
 依安裝章節更新既有 marketplace/plugin，勿重複註冊 MCP；分別核對安裝提交與 1.8.0 版本、四個 skill 的發現、19 個工具的實際握手及新增工具呼叫。獨立 `.skill` 保留完整回退引用；使用專項自動路由建議安裝完整插件。機器檢查、實際讀圖審閱與未覆蓋項目分別記錄，見[本輪驗收](tests/MIGRATION-QUALIFICATION.md)。
+
+## 1.8.1：上游保留性修正
+
+Word 更新域時保留各 story 與兩輪的實際回傳碼，並回報儲存重開後的最終刷新狀態。第二輪仍有錯誤時回傳失敗，已儲存副本註明診斷用途；第一輪錯誤若在第二輪解決，不會誤判失敗。原生 MathType 驗證與實際視覺審閱仍分開記錄。
+
+舊的簡單編號說明已適配既有模板與章節規則，完整補回上游的獨立/EndNote 輸出協作規則及原斷言，並保護審閱證據與恢復檢查點。見[修正及驗證範圍](tests/PRESERVATION-CORRECTIONS.md)。四個 skill、19 個工具、原輸入介面及生成/批量/修復主流程保持相容。

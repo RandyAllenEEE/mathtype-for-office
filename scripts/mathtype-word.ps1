@@ -2508,12 +2508,23 @@ function Invoke-Update {
             Assert-Manifest $optionsManifest
             Initialize-WordLayout $optionsManifest
         }
+        $script:WordFieldUpdateReport=$null
         Update-WordNativeFields
-        $updated = 0
         $validation = Save-DocumentAtomically -Destination $destination -Manifest $null
+        # Atomic save reopens the file and refreshes fields again. Report that final refresh.
+        $fieldUpdate=$script:WordFieldUpdateReport
     }
     finally { Stop-Word }
-    Write-JsonResult ([ordered]@{ ok = $true; action = 'update'; output_path = $destination; fields_update_result = $updated; validation = $validation })
+    $result=[ordered]@{
+        ok=[bool]$fieldUpdate.ok;action='update';output_path=$destination
+        fields_update_result=[int]$fieldUpdate.result;fields_update=$fieldUpdate;validation=$validation
+    }
+    if(-not $result.ok) {
+        $result.error='Word reported unresolved field-update errors; inspect fields_update. The saved copy is diagnostic, not an accepted completed update.'
+        $result.output_purpose='diagnostic'
+    }
+    Write-JsonResult $result
+    if(-not $result.ok){exit 3}
 }
 
 function Invoke-Cleanup {

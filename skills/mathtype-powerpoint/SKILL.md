@@ -4,7 +4,7 @@ description: PowerPoint PPTX 中可编辑 MathType 原生公式的创建、替�
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.8.0
+  version: 1.8.1
 ---
 
 # MathType for PowerPoint
