@@ -1,7 +1,7 @@
 {
   "name": "mathtype-for-office",
-  "version": "1.7.0",
-  "description": "Create editable Office MathType equations, repair selected Visio formulas, and manage native Word numbering, references and paragraph styles.",
+  "version": "1.8.0",
+  "description": "Four losslessly migrated Office skills and 19 shared MathType MCP tools for native equations, Word numbering/references and selected Visio repair.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"
   },
@@ -22,8 +22,8 @@
   "mcpServers": "./.codex-mcp.json",
   "interface": {
     "displayName": "MathType for Office",
-    "shortDescription": "修复 Visio 公式，编排 Word 原生编号及 Office 公式",
-    "longDescription": "定点修复 Visio 已有错乱公式并保持位置尺寸，支持 Word 原生右编号、章节边界、段落样式与动态引用，以及 Office 原生 MathType 对象和视觉验收。",
+    "shortDescription": "四个专项入口与 19 个工具，保留原生公式工作流",
+    "longDescription": "定点修复 Visio 已有错乱公式并保持位置尺寸，支持 Word 原生右编号、章节边界、段落样式与动态引用，以及 Office 原生 MathType 对象和视觉验收。 1.8.0 提供总入口及 Word、PowerPoint、Visio 专项 skills，三个本地任务接入同一 MCP，保留原工作流、CLI 与验收。",
     "developerName": "Jia-Ming Zhou (Felimet)",
     "category": "Productivity",
     "capabilities": [
@@ -31,9 +31,9 @@
       "Write"
     ],
     "defaultPrompt": [
-      "用 $mathtype-for-office 把指定的 Word 公式变为可编辑对象。",
-      "按确认的章节规则编排 Word 原生右编号、段落样式及动态引用。",
-      "修复指定 Visio 错乱公式并保持位置尺寸，审阅保存后的图片。"
+      "用 $mathtype-word 编排指定 Word 公式、原生右编号和动态引用，并实际审图。",
+      "用 $mathtype-powerpoint 创建可编辑 PPT 公式，保护尺寸并验收。",
+      "用 $mathtype-visio 修复指定错乱公式，保留布局并审阅原显示、参考与保存结果。"
     ],
     "brandColor": "#0078D4",
     "websiteURL": "https://github.com/RandyAllenEEE/mathtype-for-office",

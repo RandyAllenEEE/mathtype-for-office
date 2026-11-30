@@ -13,3 +13,11 @@ The native data check and the image check answer different questions. Correct Te
 ## Existing damaged equations
 
 For an existing scrambled/blank equation, use [the targeted repair workflow](visio-repair.md). It uses local skill commands and preserves existing shape identity and layout. Marker insertion is not the repair path.
+
+## Visio drawing workflow
+
+Use [Visio workflow](visio-workflow.md) for marker placement, the JSON manifest and verification of the saved VSDX. Use a separate output drawing. Keep existing diagram text and connectors in place.
+
+## 1.8.0 transport compatibility note
+
+The backend selection wording above describes the existing engine and bridge CLI. The compatible `render_mathtype_visio_drawing` MCP schema omits a `backend` parameter; omit it when calling MCP and retain the default `auto`. Explicit backend selection is available through the installed `scripts/invoke-bridge.ps1` wrapper with `-Action render-vsdx -Backend native` or `-Backend word_bridge`, retaining the existing safety/active-job rules. Selected existing-object repair instead uses `repair_mathtype_visio_drawing` and its existing native MTEF rebuild; it has no backend-selection argument. Original local commands remain available alongside the new MCP adapters.

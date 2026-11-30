@@ -50,3 +50,9 @@ A conflicting frame aspect ratio returns `needs_confirmation`. Confirm desired s
 - A passing repair verdict covers selected formulas. Report unrelated existing issues separately without expanding the repair list.
 
 Keep diagnostics through review; the output VSDX itself is independent. Native-host exports are not screen captures. Development fixtures inject display faults; without a real failure file, state that real-sample coverage is pending. Passing these tests does not establish that arbitrary future Visio edits cannot trigger the host's own defect.
+
+## 1.8.0 MCP entrypoints (CLI retained)
+
+The local-only wording above describes 1.7.0. With the 1.8.0 full plugin, prefer `scan_mathtype_visio_equations(drawing_path)` and `repair_mathtype_visio_drawing(input_path, output_path, source_sha256, targets, overwrite=false)`. `targets` is the unchanged manifest target array shown above; the adapter privately creates the schema v1 manifest and directly calls the same shared implementation. No source checkout, Word transfer or shell-launched CLI is involved.
+
+For the grouped example, scan the actual file and select the confirmed formula with `shape_path: [100,101,1]` and its actual `page_id`. Copy its `native_sha256` and the scan's `source_sha256`, then pass the target array and a separate absolute output path. Do not use placeholder/example hashes. Wait for the repair call to finish, inspect the unchanged result contract, then read its original/reference/reopened images and record actual review. Scanning alone skips the host probe and stays entirely offline; repair still uses the existing Visio probe and safety checks. The CLI examples remain runnable fallback paths.

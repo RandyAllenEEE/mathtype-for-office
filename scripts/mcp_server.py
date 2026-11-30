@@ -16,6 +16,8 @@ import uuid
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from mcp_office_tasks import OFFICE_TASK_TOOLS, TASK_NAMES, call_tool as call_office_task
+
 
 from office_runtime import (
     SERVER_NAME,
@@ -69,7 +71,7 @@ from office_runtime import (
  )
 
 
-SERVER_VERSION = "1.7.0"
+SERVER_VERSION = "1.8.0"
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -237,7 +239,7 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "validate_mathtype_word_document",
         "description": (
-            "Open a DOCX read-only and verify genuine Equation.DSMT4 objects, simple MathType-native "
+            "Open a DOCX read-only and verify genuine Equation.DSMT4 objects, simple or chapter/section-aware MathType-native "
             "number fields, native references and target bookmarks, sequential numbering, resolved "
             "markers, absence of Word built-in OMath equations, and TeX that MathType left untranslated "
             "(red text) or drew as a diamond. render_mathtype_word_document already returns this report "
@@ -451,6 +453,9 @@ TOOLS.extend([
 ])
 
 
+TOOLS.extend(OFFICE_TASK_TOOLS)
+
+
 def _render_word(arguments: dict[str, Any]) -> dict[str, Any]:
     import mathtype_batch
 
@@ -511,10 +516,12 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     }
     local = {"render_mathtype_word_document": _render_word, "get_mathtype_render_status": _render_status,
              "preview_mathtype_office_document": _preview_office, "record_mathtype_visual_review": _record_review}
+    if name in TASK_NAMES:
+        local[name] = lambda args: call_office_task(name, args)
     if name not in local and name not in actions:
         raise ValueError(f"Unknown tool: {name}")
     relative = [key for key in PATH_ARGUMENTS if arguments.get(key) and not Path(str(arguments[key])).is_absolute()]
-    missing_powershell = None if relative or name in ("get_mathtype_render_status", "record_mathtype_visual_review") else _ensure_powershell()
+    missing_powershell = None if relative or name in TASK_NAMES or name in ("get_mathtype_render_status", "record_mathtype_visual_review") else _ensure_powershell()
     if relative:
         result = {"ok": False, "error": f"Pass absolute paths (with a drive letter or UNC prefix): {', '.join(relative)}."}
     elif missing_powershell is not None:

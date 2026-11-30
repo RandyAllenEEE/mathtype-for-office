@@ -84,11 +84,37 @@ class McpProtocolTests(unittest.TestCase):
                 "validate_mathtype_powerpoint_presentation",
                 "preview_mathtype_office_document",
                 "record_mathtype_visual_review",
+                "inspect_mathtype_word_numbering",
+                "scan_mathtype_visio_equations",
+                "repair_mathtype_visio_drawing",
             },
         )
         for tool in tools:
             self.assertEqual(tool["inputSchema"]["type"], "object")
             self.assertIn("annotations", tool)
+
+    def test_new_offline_scan_and_typed_failures_over_real_stdio(self) -> None:
+        from test_office_tasks import drawing, equation_storage
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'grouped.vsdx'
+            drawing(source, equation_storage())
+            response = self.request({'jsonrpc':'2.0','id':20,'method':'tools/call',
+                                     'params':{'name':'scan_mathtype_visio_equations','arguments':{'drawing_path':str(source)}}})
+            result = response['result']
+            self.assertFalse(result['isError'])
+            inventory = result['structuredContent']
+            self.assertEqual(inventory, json.loads(result['content'][0]['text']))
+            self.assertEqual([e['shape_path'] for e in inventory['equations']], [[7,8],[7,9]])
+            self.assertTrue(all(e['native_data_valid'] for e in inventory['equations']))
+            for name,args in [('inspect_mathtype_word_numbering',{}),
+                              ('scan_mathtype_visio_equations',{'drawing_path':str(source),'extra':True}),
+                              ('repair_mathtype_visio_drawing',{'input_path':str(source),'output_path':str(source),
+                                                               'source_sha256':inventory['source_sha256'],'targets':[]})]:
+                error = self.request({'jsonrpc':'2.0','id':21,'method':'tools/call','params':{'name':name,'arguments':args}})
+                self.assertTrue(error['result']['isError'])
+                self.assertFalse(error['result']['structuredContent']['ok'])
+                self.assertIn('error',error['result']['structuredContent'])
+        self.assertEqual(self.request({'jsonrpc':'2.0','id':22,'method':'ping'})['result'],{})
 
     def test_ping_and_unknown_method(self) -> None:
         ping = self.request({"jsonrpc": "2.0", "id": 3, "method": "ping"})

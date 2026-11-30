@@ -1,7 +1,7 @@
 {
   "name": "mathtype-for-office",
-  "version": "1.7.0",
-  "description": "Create editable Office MathType equations, repair selected Visio formulas, and manage native Word numbering, references and paragraph styles.",
+  "version": "1.8.0",
+  "description": "Four losslessly migrated Office skills and 19 shared MathType MCP tools for native equations, Word numbering/references and selected Visio repair.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"
   },

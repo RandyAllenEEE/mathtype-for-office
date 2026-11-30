@@ -1,0 +1,97 @@
+"""Verify lossless migration and extracted-package compatibility independently of Git."""
+import hashlib
+import json
+import re
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'scripts'))
+import mcp_server
+
+BASELINE=json.loads((ROOT/'tests/fixtures/skill-migration-1.7.0.json').read_text(encoding='utf-8'))
+NAMES={'mathtype-for-office','mathtype-word','mathtype-powerpoint','mathtype-visio'}
+
+
+def normalized_digest(path):
+    return hashlib.sha256(path.read_bytes().replace(b'\r\n',b'\n')).hexdigest()
+
+
+def links(path):
+    for match in re.finditer(r'\]\(([^)]+)\)',path.read_text(encoding='utf-8')):
+        target=match.group(1).split('#',1)[0].strip('<>')
+        if not target or re.match(r'\w+://',target): continue
+        yield (path.parent/target).resolve()
+
+
+class SkillMigrationTests(unittest.TestCase):
+    def test_all_seventeen_original_sections_have_exact_accessible_destination(self):
+        self.assertEqual(len(BASELINE['sections']),17)
+        remaining=BASELINE['original_skill'].split('## ',1)[1]
+        for item in BASELINE['sections']:
+            with self.subTest(section=item['heading']):
+                expected=item['original'].replace('](references/','](')+item['appendix']
+                self.assertIn(expected,(ROOT/item['destination']).read_text(encoding='utf-8'))
+                self.assertIn(item['original'].strip(), '## '+remaining)
+
+    def test_original_references_are_complete_unchanged_prefixes(self):
+        self.assertEqual(len(BASELINE['references']),10)
+        for name,item in BASELINE['references'].items():
+            text=(ROOT/name).read_text(encoding='utf-8')[:item['characters']]
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),item['sha256_lf'],name)
+
+    def test_engines_and_upstream_evaluations_are_unchanged(self):
+        for name,expected in {**BASELINE['protected_files'],**BASELINE['eval_files']}.items():
+            self.assertEqual(normalized_digest(ROOT/name),expected,name)
+
+    def test_original_sixteen_tool_interfaces_are_identical(self):
+        actual={t['name']:t for t in mcp_server.TOOLS}
+        self.assertEqual(len(actual),19)
+        for original in BASELINE['tools']:
+            current=actual[original['name']]
+            self.assertEqual(current['inputSchema'],original['inputSchema'])
+            self.assertEqual(current['annotations'],original['annotations'])
+            if original['name']!='validate_mathtype_word_document':
+                self.assertEqual(current,original)
+            else:
+                self.assertEqual(current['description'],original['description'].replace('simple MathType-native','simple or chapter/section-aware MathType-native'))
+
+    def test_four_discoverable_skills_share_one_service(self):
+        folders={p.parent.name for p in (ROOT/'skills').glob('*/SKILL.md')}
+        self.assertEqual(folders,NAMES)
+        for name in NAMES:
+            text=(ROOT/'skills'/name/'agents/openai.yaml').read_text(encoding='utf-8')
+            self.assertIn('allow_implicit_invocation: true',text)
+            self.assertIn('value: "mathtype-for-office"',text)
+            self.assertIn('transport: "stdio"',text)
+            self.assertIn('$'+name,text)
+            self.assertIn('Jia-Ming Zhou (Felimet)',(ROOT/'skills'/name/'LICENSE.txt').read_text())
+
+    def test_extracted_plugin_and_standalone_references_close(self):
+        for filename,subfolder,expected in [('mathtype-for-office-plugin.zip','mathtype-for-office/skills',NAMES),
+                                           ('mathtype-for-office.skill','',{'mathtype-for-office'})]:
+            with self.subTest(package=filename),tempfile.TemporaryDirectory() as directory:
+                with zipfile.ZipFile(ROOT/'dist'/filename) as package: package.extractall(directory)
+                skills=Path(directory)/subfolder
+                self.assertEqual({p.parent.name for p in skills.glob('*/SKILL.md')},expected)
+                for path in skills.rglob('*.md'):
+                    for link in links(path):
+                        self.assertTrue(link.is_relative_to(Path(directory).resolve()),str(link))
+                        self.assertTrue(link.is_file(),f'{path}: {link}')
+                if filename.endswith('.skill'):
+                    root=skills/'mathtype-for-office'
+                    reached=set();pending=[root/'SKILL.md']
+                    while pending:
+                        path=pending.pop().resolve()
+                        if path in reached: continue
+                        reached.add(path)
+                        pending.extend(p for p in links(path) if p.suffix=='.md')
+                    for item in BASELINE['sections']:
+                        target=root/'references'/Path(item['destination']).name
+                        self.assertIn(target.resolve(),reached)
+
+
+if __name__=='__main__': unittest.main()

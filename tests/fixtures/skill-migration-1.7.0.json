@@ -1,0 +1,854 @@
+{
+  "source_commit": "a2b3e1efe90e926142564039a3b8a1c0c1820da0",
+  "original_skill": "---\nname: mathtype-for-office\ndescription: 在 Word DOCX、PowerPoint PPTX 和 Visio VSDX 中创建、替换或核验可编辑的 MathType 7 原生公式，定点修复 Visio 已有错乱公式，处理 Word 原生右编号、段落样式和动态交叉引用。适用于指定 MathType、Equation.DSMT4 或需要修复既有 MathType 域的任务。\nlicense: MIT\nmetadata:\n  author: Jia-Ming Zhou (Felimet)\n  version: 1.7.0\n---\n\n# MathType for Office\n\n用本机 `mathtype-for-office` MCP 生成桌面 MathType 7 可编辑的公式对象。输出放入本次工作副本。上游与更新依据见 [MathType for Word 仓库](https://github.com/felimet/mathtype-for-word) 和 [上游 Skill](https://github.com/felimet/mathtype-for-word/blob/v1.4.3/skills/mathtype-for-word/SKILL.md)。\n\n## 按实际任务选入口\n\nWord 任务先用 `probe_mathtype_word`，PPT 任务先用 `probe_mathtype_powerpoint`，Visio 任务先用 `probe_mathtype_visio`，同一任务复用已通过的探测结果。本地探测优先读取 Windows 为 `Equation.DSMT4` 注册的 MathType 可执行文件。若未就绪，查看返回的实际路径、加载的模板与对应应用的就绪项。\n\n| 任务 | 处理方式 |\n|---|---|\n| 在 Word 里把某个公式改成可编辑对象 | 先用 `probe_mathtype_word`。已有唯一标记时直接准备清单。普通文本先 `scan_mathtype_candidates` 定位，再 `mark_mathtype_document` 在副本标记目标文字。只处理用户指定的式子及其指定引用。 |\n| 核对原有公式、修复移动公式后失效的编号 | 只核验时用 `validate_mathtype_word_document`。刷新域时给 `update_mathtype_word_fields` 明确的副本输出路径，再逐条核对正文显示号与目标书签，尤其是引用位于公式之前的情况。 |\n| 将论文中的公式放入组会 PPT | 先核原页的式号、上下标和字体含义，例如区分正序上标与加号。准备内容等价的 TeX 与 Presentation MathML，调用 `probe_mathtype_powerpoint` 后按下方 PPT 流程操作。桥接程序按**整页宽度**居中。必须保持双栏栏内位置的版面，应在编辑前说明这个限制。 |\n| 修复 Visio 中已错乱的公式 | 先读 [Visio 定点修复](references/visio-repair.md)，用本地命令扫描并定位用户指定的对象，再修复、预览和实际审图。保留位置、尺寸、分组与连接关系。 |\n| 编排 Word 原生右编号及样式 | 先读 [编号与引用](references/numbering-and-references.md)，检查模板规则；有歧义时确认章节边界，再准备 `word_options`。 |\n| 按原稿编号引用来源 | 论文原式号用于溯源，新增的 Word 动态编号由当前文档决定。优先沿用模板中一致的原生编号规则，歧义时确认；新文档默认 `(1)`、`(2)`。 |\n\n局部公式替换保留周围文字、母版和图表。新撰写或明确要求润色时，再用学术排版指南完善公式引出语、定义和单位。定页模板还要复核编号宏插入的空段、分页和右侧式号位置。\n\n## Non-negotiable invariants\n\n- Word equations are `Equation.DSMT4` inline OLE objects created by MathType Toggle TeX.\n- Numbered displays use MathType `MACROBUTTON MTPlaceRef` and `SEQ MTEqn` fields.\n- References use `MTCommand_InsertEqnRef`, its `MTReference` placeholder, and the target number's `MTPlaceRef` action. A resolved reference is a `GOTOBUTTON` containing a nested `REF` to a `ZEqnNum...` bookmark.\n- Resolve numbering from explicit task settings, then consistent native template rules; new documents default to `(1)`, `(2)`, `(3)`. Confirm ambiguous chapter boundaries.\n- Scope styles to newly created equations by default. Use `word_options.apply_to: \"document\"` only for an explicit document-wide numbering/paragraph request. Formula-internal styling is preserved.\n- Never substitute Word numbered lists, captions, `SEQ Equation`, OMath, Unicode-only text, images, or manually typed numbers. Use those only as an explicitly accepted, clearly labeled fallback when MathType is unavailable.\n- PowerPoint equations are centered, floating `Equation.DSMT4` OLE objects. PowerPoint has no MathType-native equivalent of Word's equation-number/reference fields, so do not imitate them with typed numbers or links.\n- Keep newly inserted equations at their native MathType size. Use `height_points` only in PowerPoint manifests when the user requests a specific size.\n- Keep each symbol's mathematical role and font style consistent across display equations, inline math, prose, captions, and definitions.\n- Keep Word, PowerPoint, and MathType automation silent: leave application windows hidden, suppress modal alerts, do not steal focus, and do not automate visible UI with mouse, keyboard, `AppActivate`, or `SendKeys`. If a step cannot run silently, stop and report the limitation.\n\n## Terminal selection\n\n- Detect the active terminal and available executables before invoking the bridge.\n- Use PowerShell 7 directly when the active host is `pwsh.exe` 7 or later.\n- From Bash on Windows, including Git Bash, or from CMD, invoke the same Windows `pwsh.exe` bridge commands. From WSL Bash, invoke Windows `pwsh.exe`; Linux `pwsh` cannot automate Windows Office COM.\n- Never run the bridge inside Windows PowerShell 5.1. If 5.1 is active, switch to Git Bash or CMD and invoke Windows `pwsh.exe` there.\n- When `pwsh.exe` is missing, the MCP server installs PowerShell 7.6.6 (LTS) for the current user on the first tool call that needs it (official GitHub ZIP into `%USERPROFILE%\\.mathtype-for-word\\PowerShell\\<version>`, pinned SHA-256 and Microsoft signature checked, no administrator rights, PATH unchanged). While it installs, the call fails with `powershell.status: installing`; tell the user and call the tool again a minute later. The call after it finishes fails with `powershell.status: installed` and a `notice`; relay the notice and call the tool again. Without MCP, run `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/ensure-pwsh.ps1` from any terminal, with a shell timeout of several minutes (it downloads about 106 MB); it prints one JSON line whose `path` replaces `pwsh.exe` in the commands below, and `installed: true` means it installed PowerShell 7 now. `python scripts\\mathtype_batch.py render` installs it the same way and returns the `notice`.\n- Whenever PowerShell 7 is installed this way (a tool result's `notice`, or `installed: true`), tell the user which version was installed, the folder, and the source, in the user's language.\n- If the installation fails (`powershell.status: failed`, or `ok: false`), stop and ask the user to install PowerShell 7, for example with the MSI installer `winget install --id Microsoft.PowerShell --source winget --installer-type wix` (administrator rights), or using <https://learn.microsoft.com/zh-tw/powershell/scripting/install/microsoft-update-faq?view=powershell-7.6>. Do not silently downgrade the workflow.\n- Read [installation-matrix.md](references/installation-matrix.md) for cross-shell commands and agent-specific installation paths.\n\n## Working copies and outputs\n\n- Resolve input, output, candidate list and manifest paths to absolute paths. Use the project's working copy and any user-specified output name. For an unspecified document name, a descriptive `-mathtype` suffix identifies the result.\n- Keep temporary manifests, reports and bridge checkpoints in the work area. When a joint EndNote and MathType workflow is explicitly requested and both tools are available, continue on one shared working copy, then validate the final copy for both operations.\n\n## Word equation creation and replacement\n\n1. Preserve the input DOCX and choose an explicit output path.\n2. Call `probe_mathtype_word` once per task, not before every render. Stop on a failed prerequisite; report the exact failed check.\n3. Inventory the requested equations and the passages referring to them. For a full manuscript, cover every candidate. For a targeted edit, limit the manifest to the requested equations and references. When markers are missing, use `scan_mathtype_candidates` to obtain exact paragraph text and math signals, then `mark_mathtype_document` on a working copy. Give every occurrence its own marker. A reference marker covers the number, such as `(1)`, leaving “式” or “Eq.” in the prose. A display marker occupies its own paragraph. Split mixed prose and math in the working copy only when the requested layout permits it.\n4. Create a schema v1 JSON manifest. Read [workflow-and-schema.md](references/workflow-and-schema.md) for the exact contract and examples.\n5. Use [academic-equation-style.md](references/academic-equation-style.md) for symbol roles, placement and typography. Apply its prose and definition patterns when authoring or revising prose is in scope. For a conversion, preserve the author's symbols, wording and established physical units.\n6. Call `render_mathtype_word_document`. Do not edit the same DOCX concurrently in Word. Manifests whose equations plus references exceed `batch_size` (default 40) render in fresh Word sessions with checkpoints; a foreground render runs all of them in one tool call, which can outlast the client's time limit (Codex: 1200 s with the plugin), so for such manifests pass `background: true` and poll `get_mathtype_render_status` while its status is `queued` or `running`, and stop on any other status. On `interrupted`, call render again with the same paths (and `background: true` again) to resume from the last checkpoint. On `failed`, read `error` first: a bad marker, TeX, or validation result needs a corrected manifest or document, which starts the job over.\n7. Read the render result's `validation` (for a background job, `result.validation` from `get_mathtype_render_status` once it is `completed`). The bridge validates the saved file against the whole manifest before it publishes the output, so a successful render already carries the `ok: true` report; do not call `validate_mathtype_word_document` again for it. Require `ok: true` for the manifest rendered. When the user intentionally leaves other Word markers for a later pass, `partial_manifest: true` permits those unrelated placeholders. Its own targets must resolve. Report the portion actually validated. Call the validate tool only to re-check a document changed later, with the same manifest and the render's `existing_number_fields` and `existing_references`.\n8. Validation reads every saved equation and rejects untranslated TeX or unmapped symbols. Complete the [visual verification workflow](references/visual-verification.md) on the final output, including all output pages and the requested formula crops. A render's `ok: true` means structural validation, not completed visual review.\n9. Report the output path, counts, native fields, automatic checks and recorded visual verdict separately. A batched Word job needs one preview after its final chunk, not a preview for every checkpoint.\n\n## PowerPoint equation creation and replacement\n\n1. Preserve the input PPTX and choose a distinct output path.\n2. Call `probe_mathtype_powerpoint` once per task. Stop and report the exact failed check when `powerpoint_ready` is false.\n3. Put each `{{MATH:id}}` marker alone in a top-level, ungrouped text box. The result is a floating OLE object centered on the slide. Check for overlap with figures and columns in the supplied template.\n4. Create a presentation schema v1 manifest, apply [academic-equation-style.md](references/academic-equation-style.md), and read [powerpoint-workflow.md](references/powerpoint-workflow.md).\n5. Call `render_mathtype_powerpoint_presentation` with `backend: \"auto\"`. A qualified native backend creates and fills each object directly in PowerPoint. Read `backend_used` and `backend_fallback_reason`; `word_bridge` uses hidden Word and explicit non-linked OLE paste. `backend: \"native\"` refuses unqualified environments. Structural validation must pass.\n6. Complete [visual verification](references/visual-verification.md): inspect every output slide and every requested formula crop, then record the hash-bound verdict.\n7. Report that the result contains editable floating MathType OLE objects and that Word-style dynamic numbering/references are unavailable in PPTX.\n\n## Visio drawing workflow\n\nUse [Visio workflow](references/visio-workflow.md) for marker placement, the JSON manifest and verification of the saved VSDX. Use a separate output drawing. Keep existing diagram text and connectors in place.\n\n## MCP tools\n\nUse the bundled local MCP server when available:\n\n- `probe_mathtype_word`: read-only prerequisite check.\n- `configure_mathtype_word_defaults`: persist the packaged default profile and MathType warning preferences. Invoke only when the user asks to configure defaults or during an explicitly requested installation.\n- `scan_mathtype_candidates`: read-only scan of a draft for plain-text mathematics; writes a candidates JSON.\n- `mark_mathtype_document`: replace exact text spans with markers in a new DOCX; all marks apply or nothing is saved.\n- `render_mathtype_word_document`: marker-driven conversion and reference placement; batched, resumable, and optionally in the background.\n- `get_mathtype_render_status`: progress, log tail, and final result of a render job, keyed by its output path.\n- `validate_mathtype_word_document`: read-only structural validation.\n- `update_mathtype_word_fields`: update number/reference fields after moving, adding, or deleting equations.\n- `probe_mathtype_powerpoint`: verify the desktop PowerPoint and MathType 7 integration.\n- `render_mathtype_powerpoint_presentation`: replace marker-only text boxes with centered, editable MathType OLE objects.\n- `validate_mathtype_powerpoint_presentation`: verify expected named OLE objects, centering, and resolved markers.\n- `probe_mathtype_visio`: check Visio and MathType prerequisites.\n- `render_mathtype_visio_drawing`: render a separate editable VSDX.\n- `validate_mathtype_visio_drawing`: verify saved embedded equations.\n- `preview_mathtype_office_document`: reopen DOCX/PPTX/VSDX in its native hidden host and export page/formula/comparison images; automatic checks leave visual review pending.\n- `record_mathtype_visual_review`: record actual image inspection with document, manifest and image hashes and complete page/formula coverage.\n\nIf MCP is unavailable, run the same bridge and job runner directly from the plugin root. Render through the job runner, which batches, checkpoints, and resumes exactly like `render_mathtype_word_document`; run the same `render` command again to resume:\n\n```powershell\n# Resolve these variables from the user's attached or repository files; never reuse a sample path literally.\npwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\mathtype-word.ps1 -Action probe\npwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\mathtype-word.ps1 -Action scan -InputPath $draftDocx -OutputPath $candidatesJson\npwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\mathtype-word.ps1 -Action mark -InputPath $draftDocx -OutputPath $inputDocx -MarksPath $marksJson\npython scripts\\mathtype_batch.py render --input $inputDocx --output $outputDocx --manifest $manifestJson --batch-size 40\npython scripts\\mathtype_batch.py status --output $outputDocx\npwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\mathtype-word.ps1 -Action validate -InputPath $outputDocx -ManifestPath $manifestJson\n```\n\nWithout Python, `-Action render` on the bridge renders in one Word session; use it only for manifests of at most 40 equations plus references. Every command prints one ASCII JSON line.\n\n## Manifest decisions\n\n- Use stable ASCII IDs such as `energy_balance` or `eq_motion_x`.\n- Use collision-resistant visible markers such as `{{MATH:eq_motion_x}}` and `{{EQREF:eq_motion_x}}`.\n- Each marker must occur exactly once. Never reuse a marker.\n- Map `inline` to `layout: \"inline\", numbered: false`.\n- Map `display` to `layout: \"display\", numbered: false`.\n- Map `display_numbered` to `layout: \"display\", numbered: true`.\n- Map each `reference` occurrence to its own unique `references[].marker`; multiple markers may target the same numbered equation.\n- For authored equations, promote a display to `display_numbered` when a passage in scope needs a dynamic reference to it. Preserve any explicit numbering scope.\n- Only display equations may set `numbered: true`. Never create a reference to an unnumbered equation.\n- Every reference target must exist and be numbered.\n- Keep TeX on one line. Prefer MathType-compatible TeX primitives, and avoid the commands MathType does not translate ([troubleshooting.md](references/troubleshooting.md#tex-that-toggle-tex-does-not-translate)), such as `\\bm`, `\\widetilde`, `\\lvert`, `\\iff`, `\\Longrightarrow`, `\\lceil`, and `aligned`. Put an accent inside a bold command (`\\boldsymbol{\\tilde{M}}`, `\\mathbf{\\hat{x}}`), not around it: Word's PDF export drops an accent drawn around a bold symbol. Do not depend on document preambles, user macros, packages, `\\label`, or `\\ref`.\n- Escape backslashes correctly in JSON. For example, TeX `\\frac{a}{b}` is JSON string `\"\\\\frac{a}{b}\"`.\n- `numbered` defaults to `false` and `references` may be omitted. A paragraph with exact line spacing, or a table row with an exact height, lower than a new equation switches to an at-least value of the same size; set `exact_line_spacing: \"keep\"` only when the user requires exact spacing, and report the clipped-equation warning.\n\n## Numbering and reference policy\n\nRead [numbering-and-references.md](references/numbering-and-references.md) for template inspection, confirmed chapter boundaries, the optional `word_options`, native commands and saved-field checks. Existing chapter/section numbering is supported. Number/paragraph styling is distinct from formula-internal fonts and sizes; this version preserves internal styling.\n\n## Local tasks supplied with the skill\n\nUse `scripts/invoke-office-task.ps1` from this skill's actual installation for `inspect-word-numbering`, `scan-visio` and `repair-visio`. The wrapper finds the packaged Python/PowerShell runtime relative to the installed skill; it does not require a source checkout. Read the matching reference for inputs and JSON results. These tasks share execution protection with MCP and add no MCP tools. Keep the existing render/update/validate/preview/review MCP workflow for those operations.\n\n## Editing existing documents\n\n- Use markers for deterministic edits. If the document has no markers, create a working copy and insert unique markers at the intended ranges before rendering.\n- Rendering converts only the marked ranges: existing MathType objects stay byte-identical, and validation expects the document's existing numbers and references plus the manifest's (`existing_number_fields` and `existing_references` in the render result).\n- Never use broad find/replace on TeX fragments or equation text.\n- After moving or deleting numbered equations, update fields into a working copy and validate again. Compare each affected reference’s displayed number with its target `ZEqnNum…` bookmark in the saved file, especially when the reference precedes its target. If a valid target has a stale displayed number, run `update_mathtype_word_fields` once more into another working copy and recheck. If it still disagrees, report the exact reference and target before delivery.\n- Do not unlink, flatten, or convert the MathType fields or OLE objects.\n- Do not overwrite a locked file. Ask the user to close it or select another output path.\n\n## Advanced ribbon operations\n\nThe screenshot-level workflow also includes symbol palettes, equation browsing, preferences, whole-document formatting, conversion, export, MathPage, and help. Read [advanced-ribbon-operations.md](references/advanced-ribbon-operations.md) before using any of them. The MCP surface intentionally automates only the deterministic subset; interactive or whole-document commands require explicit scope, a preserved source, and visual review.\n\n## PowerPoint boundary\n\n- Use desktop **MathType for Windows**, not the Microsoft 365 task-pane add-in.\n- Treat every PowerPoint equation as a floating object; there is no inline OLE placement.\n- Keep Word, PowerPoint, and MathType hidden. Qualified native PPTX rendering uses neither Word nor the clipboard. An explicitly reported `word_bridge` fallback uses hidden Word conversion and transfers only the native OLE object, replacing clipboard contents.\n- Do not launch Word yourself for a PPTX job. The bridge owns any conversion session needed by its selected backend; the pre-job Word process baseline must remain intact.\n- Ask the user to save and close a presentation they have open before rendering or validating it; the bridge refuses a presentation that is already open in PowerPoint.\n- Do not promise MathType-native PowerPoint equation numbering or cross-references. Keep those features in Word, or ask the user to accept a clearly labeled static slide annotation.\n- Do not rasterize equations. A valid PPTX output retains `Equation.DSMT4` and opens in desktop MathType when edited.\n\n## Validation gates\n\nTreat any of these as a failed deliverable:\n\n- Missing `Equation.DSMT4` objects.\n- Any Word built-in `OMath` object when the requested equations must all be MathType.\n- A numbered equation without its native `MACROBUTTON MTPlaceRef` and hidden/current `SEQ MTEqn` fields or the requested format.\n- Chapter/section fields or cached values that disagree with the selected native rules.\n- A reference without `GOTOBUTTON`, nested `REF`, or a live `ZEqnNum...` bookmark.\n- An unresolved equation or reference marker in the requested scope, or unresolved markers elsewhere in a final full-manuscript validation.\n- Equation counters that disagree with native increments, confirmed starts or reset points, or reference displays that disagree with target bookmarks.\n- `Error! Reference source not found.`\n- A manifest equation whose MathType object holds untranslated TeX (red text) or an unmapped symbol (a diamond).\n\n## Failure handling\n\n- If probe fails, use [troubleshooting.md](references/troubleshooting.md); do not silently fall back.\n- If Toggle TeX does not create exactly one `Equation.DSMT4` object, preserve the input, stop, and report the equation ID and TeX.\n- If MathType fails to create or resolve `MTReference`, preserve the failed output only for diagnosis and do not present it as complete.\n- If the MCP watchdog reports a timeout, record `bridge_office_pids`, `isolated_office_processes_terminated`, `new_office_pids_left_running`, and the cleanup result, verify the warning preferences were restored (`%APPDATA%\\MathTypeForWordAgent\\warning-preferences.json` absent means the user's values are back; present means the next render, render-pptx, or configure-defaults call restores them when it takes the bridge lock), then retry only the smallest fixture once before escalating. For `render_mathtype_word_document`, these keys are in the `timeouts` list of the render result, successful or failed, or of `get_mathtype_render_status`; other tools report them at the top level. The watchdog terminates only Office processes the bridge logged as its own; it never terminates other new Word or PowerPoint windows.\n- A bridge killed before it finishes (with its MCP server, or by ending a background job's process, the `pid` in its status) skips its own cleanup. The next render, render-pptx, or configure-defaults call ends the hidden Word or PowerPoint that the killed run launched (unless it now shows a document window or a slide show) and restores the warning preferences when it takes the bridge lock.\n- If validation names untranslated TeX or a diamond, replace that command using [troubleshooting.md](references/troubleshooting.md#tex-that-toggle-tex-does-not-translate) and render again from the preserved input. When no supported form exists, split the expression or ask for a MathType-authored source equation.\n- Word COM is single-user desktop automation. Do not run two render jobs concurrently in the same Windows profile. The job runner refuses a second Word render job, and the MCP tools `render_mathtype_powerpoint_presentation` and `configure_mathtype_word_defaults` are refused while a Word render job is active. A direct `mathtype-word.ps1 -Action render-pptx` or `-Action configure-defaults` call is not checked: do not start one while `python scripts\\mathtype_batch.py status --output <docx>` reports `queued` or `running`.\n\n## Reference routing\n\n- Manifest design and end-to-end examples: [workflow-and-schema.md](references/workflow-and-schema.md)\n- Native right numbering, template checks, chapter rules and paragraph/number styles: [numbering-and-references.md](references/numbering-and-references.md)\n- Academic placement, consistent symbol typography, definitions, units, and TeX/MathML guidance: [academic-equation-style.md](references/academic-equation-style.md)\n- Terminal selection plus Claude Code, Claude Desktop, Codex, and ChatGPT Desktop setup: [installation-matrix.md](references/installation-matrix.md)\n- Errors, recovery, and fallback boundary: [troubleshooting.md](references/troubleshooting.md)\n- MathType ribbon capability matrix and guarded interactive commands: [advanced-ribbon-operations.md](references/advanced-ribbon-operations.md)\n- PowerPoint manifest, floating-object workflow, and validation: [powerpoint-workflow.md](references/powerpoint-workflow.md)\n- Every final Office deliverable, automatic image checks and actual review recording: [visual-verification.md](references/visual-verification.md)\n\n- Existing Visio scrambled-equation repair, selection and native cache rebuilding: [visio-repair.md](references/visio-repair.md)\n",
+  "tools": [
+    {
+      "name": "probe_mathtype_word",
+      "description": "Check Windows, Microsoft Word COM, MathType 7, the Word add-in template, and Equation.DSMT4 registration. This is read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Probe MathType and Word",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "probe_mathtype_powerpoint",
+      "description": "Check PowerPoint COM, MathType 7 desktop, its PowerPoint add-in, and Equation.DSMT4 registration required for direct editable MathType OLE equations in PPTX.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "native",
+              "word_bridge"
+            ],
+            "default": "auto",
+            "description": "Prefer qualified silent direct native OLE creation; report fallback to Word. native refuses unqualified environments."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Probe MathType and PowerPoint",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "configure_mathtype_word_defaults",
+      "description": "Persist the skill default: simple equation numbers (1), (2), ...; no chapter or section component for new documents; existing template rules are retained unless explicitly overridden; automatic field updates; first-number warning enabled; reference warning disabled. Updates the matching MathType warning preferences only when configuration is requested; rendering resolves explicit options and consistent template rules first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Configure MathType for Word Defaults",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "render_mathtype_word_document",
+      "description": "Replace manifest markers in a DOCX with genuine Equation.DSMT4 MathType OLE equations. Numbered displays use MathType-native MTPlaceRef/SEQ fields using the document numbering profile. References use MathType's MTReference placeholder and GOTOBUTTON/REF pipeline, never Word numbered lists. Manifests larger than batch_size render in fresh Word sessions with checkpoints; a failed or interrupted job resumes when called again with the same paths. The output is published only after strict validation against the whole manifest.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input_path": {
+            "type": "string",
+            "description": "Absolute path to the source DOCX."
+          },
+          "output_path": {
+            "type": "string",
+            "description": "Absolute path for the rendered DOCX."
+          },
+          "manifest_path": {
+            "type": "string",
+            "description": "Absolute schema v1 manifest; optional word_options sets native number_format, confirmed boundaries and paragraph/number styles."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          },
+          "batch_size": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 40,
+            "description": "Operations (every equation, then every reference) per Word session; a reference reaches a target numbered in an earlier session through a hidden bookmark. A resumed job keeps the batch_size it started with. 0 renders everything in one session."
+          },
+          "resume": {
+            "type": "boolean",
+            "default": true,
+            "description": "Continue a failed or interrupted job for the same input, output and manifest."
+          },
+          "background": {
+            "type": "boolean",
+            "default": false,
+            "description": "Start a detached job and return at once; poll get_mathtype_render_status. Use it when equations plus references exceed batch_size: a foreground render runs every Word session in one tool call, which can outlast the client's time limit."
+          },
+          "partial_manifest": {
+            "type": "boolean",
+            "default": false,
+            "description": "The manifest covers only part of the document: markers outside it stay as warnings and number/reference counts are lower bounds. Its own markers must still resolve."
+          }
+        },
+        "required": [
+          "input_path",
+          "output_path",
+          "manifest_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Render MathType Word Document",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "scan_mathtype_candidates",
+      "description": "Open a DOCX read-only and list the paragraphs that hold plain-text mathematics: Greek letters, operators, Unicode or Word sub/superscripts, TeX-like text, function calls, typed equation references and Word built-in equations. Writes a JSON candidates file with Word's paragraph numbers, the exact paragraph text and these signals. Decide each span yourself, then call mark_mathtype_document.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "document_path": {
+            "type": "string",
+            "description": "Absolute path to the DOCX."
+          },
+          "candidates_path": {
+            "type": "string",
+            "description": "Absolute path for the new candidates .json."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "document_path",
+          "candidates_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Scan Plain-Text Mathematics",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "mark_mathtype_document",
+      "description": "Replace exact text spans of a DOCX with {{MATH:id}} or {{EQREF:id}} markers and save a new DOCX for render_mathtype_word_document; the source is opened read-only. marks_path is a JSON file {\"schema_version\": 1, \"marks\": [{\"paragraph\": n, \"text\": \"exact span\", \"occurrence\": 1, \"marker\": \"{{MATH:id}}\"}]} using paragraph numbers and text from scan_mathtype_candidates. Every span must be found exactly as given, or nothing is saved.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "document_path": {
+            "type": "string",
+            "description": "Absolute path to the source DOCX."
+          },
+          "output_path": {
+            "type": "string",
+            "description": "Absolute path for the marked DOCX."
+          },
+          "marks_path": {
+            "type": "string",
+            "description": "Absolute path to the marks JSON."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "document_path",
+          "output_path",
+          "marks_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Mark Plain-Text Mathematics",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "validate_mathtype_word_document",
+      "description": "Open a DOCX read-only and verify genuine Equation.DSMT4 objects, simple MathType-native number fields, native references and target bookmarks, sequential numbering, resolved markers, absence of Word built-in OMath equations, and TeX that MathType left untranslated (red text) or drew as a diamond. render_mathtype_word_document already returns this report for its output; call this tool to re-check a document changed later.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "document_path": {
+            "type": "string",
+            "description": "Absolute path to the DOCX."
+          },
+          "manifest_path": {
+            "type": "string",
+            "description": "Optional absolute path to the render manifest."
+          },
+          "partial_manifest": {
+            "type": "boolean",
+            "default": false,
+            "description": "Treat markers outside the manifest as warnings and counts as lower bounds."
+          },
+          "existing_number_fields": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The render result's existing_number_fields: numbers the input held before it."
+          },
+          "existing_references": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The render result's existing_references: references the input held before it."
+          }
+        },
+        "required": [
+          "document_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Validate MathType Word Document",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_mathtype_render_status",
+      "description": "Report a render_mathtype_word_document job by its output path: status (queued, running, completed, failed, interrupted, none), equations and references done/total, chunks, retries, the last log lines and the final result. Read-only unless cleanup=true, which deletes a completed, failed or interrupted job's state, log and checkpoints; a cleaned failed or interrupted job cannot resume, and its next render starts over.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "description": "The output_path passed to the render call."
+          },
+          "cleanup": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "output_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "MathType Render Job Status",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "update_mathtype_word_fields",
+      "description": "Update all Word fields in a DOCX so MathType equation numbers and references refresh. An optional schema v1 manifest supplies word_options for explicit native format and style changes. Write to a new output path, or pass overwrite=true to update the input in place.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input_path": {
+            "type": "string"
+          },
+          "output_path": {
+            "type": "string"
+          },
+          "manifest_path": {
+            "type": "string",
+            "description": "Optional schema v1 manifest with word_options; apply_to=document explicitly restyles existing numbers and display paragraphs."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "input_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Update MathType Number and Reference Fields",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "render_mathtype_powerpoint_presentation",
+      "description": "Silently replace marker-only PPTX text boxes with editable, centered Equation.DSMT4 floating OLE objects through a qualified direct native backend or explicitly reported Word bridge. PowerPoint has no MathType-native Word equation numbering/reference mechanism.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input_path": {
+            "type": "string",
+            "description": "Absolute path to the source PPTX."
+          },
+          "output_path": {
+            "type": "string",
+            "description": "Absolute path for the rendered PPTX."
+          },
+          "manifest_path": {
+            "type": "string",
+            "description": "Absolute path to a presentation schema v1 manifest."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "native",
+              "word_bridge"
+            ],
+            "default": "auto",
+            "description": "Prefer qualified silent direct native OLE creation; report fallback to Word. native refuses unqualified environments."
+          }
+        },
+        "required": [
+          "input_path",
+          "output_path",
+          "manifest_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Render MathType PowerPoint Presentation",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "validate_mathtype_powerpoint_presentation",
+      "description": "Verify that a PPTX contains the expected named, centered Equation.DSMT4 OLE objects, that their embedded MathML matches the manifest, and that no markers remain.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "presentation_path": {
+            "type": "string",
+            "description": "Absolute path to the PPTX."
+          },
+          "manifest_path": {
+            "type": "string",
+            "description": "Absolute path to the presentation manifest."
+          }
+        },
+        "required": [
+          "presentation_path",
+          "manifest_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Validate MathType PowerPoint Presentation",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "probe_mathtype_visio",
+      "description": "Check desktop Visio and independently qualified direct MathType creation, with explicit Word bridge availability.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "native",
+              "word_bridge"
+            ],
+            "default": "auto",
+            "description": "Prefer qualified silent direct native OLE creation; report fallback to Word. native refuses unqualified environments."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "render_mathtype_visio_drawing",
+      "description": "Replace named marker-only shapes with editable embedded MathType equations at their original positions in a separate VSDX, and verify the saved native equation data before publishing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input_path": {
+            "type": "string",
+            "description": "Absolute source VSDX path."
+          },
+          "output_path": {
+            "type": "string",
+            "description": "Absolute, distinct output VSDX path."
+          },
+          "manifest_path": {
+            "type": "string",
+            "description": "Absolute schema v1 equation manifest path."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          },
+          "backend": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "native",
+              "word_bridge"
+            ],
+            "default": "auto",
+            "description": "Prefer qualified silent direct native OLE creation; report fallback to Word. native refuses unqualified environments."
+          }
+        },
+        "required": [
+          "input_path",
+          "output_path",
+          "manifest_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "validate_mathtype_visio_drawing",
+      "description": "Verify the VSDX contains the manifest's named embedded Equation.DSMT4 objects and matching native TeX.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "drawing_path": {
+            "type": "string",
+            "description": "Absolute VSDX path."
+          },
+          "manifest_path": {
+            "type": "string",
+            "description": "Absolute schema v1 equation manifest path."
+          }
+        },
+        "required": [
+          "drawing_path",
+          "manifest_path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "preview_mathtype_office_document",
+      "description": "Export saved DOCX/PPTX/VSDX through its native hidden Office host, prepare page/formula/comparison PNGs, and run local image checks. Does not edit the source. Visual review remains pending until the images are actually inspected and recorded. Requires optional requirements-visual.txt dependencies; never installs them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "document_path": {
+            "type": "string",
+            "description": "Absolute DOCX/PPTX/VSDX path."
+          },
+          "review_dir": {
+            "type": "string",
+            "description": "Absolute, new directory for preview evidence."
+          },
+          "manifest_path": {
+            "type": "string"
+          },
+          "render_report_path": {
+            "type": "string",
+            "description": "render_report_path from render, for pre-save comparison."
+          }
+        },
+        "required": [
+          "document_path",
+          "review_dir"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "record_mathtype_visual_review",
+      "description": "Record actual inspection of all native-host page and formula previews. Binds the verdict to unchanged document, manifest and image hashes; cannot pass automatic failures or incomplete coverage. Edits only the review report, never the Office document.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "report_path": {
+            "type": "string"
+          },
+          "source_sha256": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed"
+            ]
+          },
+          "reviewed_pages": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "reviewed_equations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "message"
+              ]
+            }
+          }
+        },
+        "required": [
+          "report_path",
+          "source_sha256",
+          "verdict",
+          "reviewed_pages",
+          "reviewed_equations"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    }
+  ],
+  "references": {
+    "skills/mathtype-for-office/references/academic-equation-style.md": {
+      "characters": 10416,
+      "sha256_lf": "bb242def68fb5b178efde3758645282e0e246d529f141f3c38fd4eb03c19ebf9"
+    },
+    "skills/mathtype-for-office/references/advanced-ribbon-operations.md": {
+      "characters": 3897,
+      "sha256_lf": "e40d9460ecab1a46d7d8736b721e8f8879b1b796dd57bd3c3af1867b7c484771"
+    },
+    "skills/mathtype-for-office/references/installation-matrix.md": {
+      "characters": 7557,
+      "sha256_lf": "7a0d1273b452e2c68711d4c2a811d50694da024dcaf6e039fef724386ed9f2e4"
+    },
+    "skills/mathtype-for-office/references/numbering-and-references.md": {
+      "characters": 6300,
+      "sha256_lf": "1f12720b924565686af2eb0489e47fe3a527c39b232c1d6e1f5c4ebd2af8d29e"
+    },
+    "skills/mathtype-for-office/references/powerpoint-workflow.md": {
+      "characters": 3445,
+      "sha256_lf": "995c9fe41007eae89787d84fc787aa73c8e1fb96faa1d8e9252ae6839783e343"
+    },
+    "skills/mathtype-for-office/references/troubleshooting.md": {
+      "characters": 12586,
+      "sha256_lf": "7877d3423eec7d703ba1f81aff79286412eab1a0da983d0a2299f6e2e579bd15"
+    },
+    "skills/mathtype-for-office/references/visio-repair.md": {
+      "characters": 4596,
+      "sha256_lf": "f4dbfb6f4aa1b3b2d4029c46a9b5d549166ff9fcc86c0d47c900b58ba1aab9bb"
+    },
+    "skills/mathtype-for-office/references/visio-workflow.md": {
+      "characters": 2147,
+      "sha256_lf": "541d56d99c15c1f67516ddd04c4ea8eff03291d54702636c4754e870c7da0d93"
+    },
+    "skills/mathtype-for-office/references/visual-verification.md": {
+      "characters": 5873,
+      "sha256_lf": "1343319167e55ff8f71e7a0ba5c77523e44e3f4b7b437208c39dec730260cd47"
+    },
+    "skills/mathtype-for-office/references/workflow-and-schema.md": {
+      "characters": 10931,
+      "sha256_lf": "2764b7d35075ccca4c82a75946dcc307a2bfe3665accec8d5082998644914948"
+    }
+  },
+  "protected_files": {
+    "scripts/MathTypeNative.cs": "294b695c01fb23ca3414f7ec406f50955b187872ef79d615c70697da9ae14742",
+    "scripts/MathTypeMathML.cs": "a3e09122fcfb0b70ef614635fdddbc293927409f174d42e3a96c7603305b0563",
+    "scripts/mathtype-native.ps1": "6da1dfe0fe07175ec0b3d647e367481b6ec8c9ad6ff78554e2b9d64bdf704103",
+    "scripts/mathtype-word.ps1": "32d6d2c6c6408ed868d27affd2a84d5232c15414d482075b416c95ea2b461802",
+    "scripts/mathtype-numbering.ps1": "5c3221a6734280f8184f3ef1219b8f1efd8aac39cc1b91e1ebdf196b696884ca",
+    "scripts/mathtype-repair.ps1": "33b397be65639dfd9e349f4232c13adb0197a4bd109fba55f18c3ac82a1d91e1",
+    "scripts/mathtype-preview.ps1": "052add98106c9d34bfef61ca706acde605435e84160a07417e05fa4a50c26e7c",
+    "scripts/mathtype-visio.ps1": "cb6252bc97ca890bfa33f44a00be5a2bfb37ff3ee878d630ee062ced4710456c",
+    "scripts/visio_repair.py": "81555663261ee1fb14d45a560869d507670c221dbe632b324f74104357878b4f",
+    "scripts/office_visual.py": "ae13715cdc6c7de43d8da2944894ed0b55ab34f6333d2d627a0a8ae768d1c7f7",
+    "scripts/mathtype_batch.py": "0ffe004c2a207b8981e37b46216a0e70c7a073b21283bc2f9cd30c0ffa9b3423",
+    "scripts/ensure-pwsh.ps1": "e944e2e9b56a870be11d772e60438003d7ce5202348babeacd5169650587dacd"
+  },
+  "eval_files": {
+    "evals/evals.json": "ce2d607f14c44b0d12e9620bba15937ee99ce4b0f851d10d48993d11eb04fd99",
+    "evals/fixtures/en-auto-classification-draft.docx": "7be800dd2c143746c00979a13b456e3daf63a57f5676f597d9e728c900e645f4",
+    "evals/fixtures/en-paper-draft.docx": "1bcd45c83a1200d89686732d5a0b7e3cce3e8fd649059ace837ec69b3fcb1f10",
+    "evals/fixtures/en-powerpoint-manifest.json": "31d0237490a6f1488866b96046e114d387f4202c79b014057cf5a6832c6ac493",
+    "evals/fixtures/en-presentation-draft.pptx": "be37560cf3278aa365722204958b92af77eec505066d2bedf571dab536ac91db",
+    "evals/fixtures/en-word-manifest.json": "7e713e052c0c80522d9d5a6bffa0e70dce4e8840d45de84f7b27e051605c3663",
+    "evals/fixtures/zh-auto-classification-draft.docx": "730fb2614ad8042e35728e856bc89fcf2630d1c58224243288445e679b28a0dd",
+    "evals/fixtures/zh-paper-draft.docx": "2c584ddf11c21287300092e9a2ee27a7e8f48de0a16964980505978257fd6fb1",
+    "evals/fixtures/zh-powerpoint-manifest.json": "b74b1d2471f81be5955696c27dfea2ef0d567522e1467b5ff49e1b1c3581822a",
+    "evals/fixtures/zh-presentation-draft.pptx": "8a9e378be3f2c5e160798f5bdda25bf4dca87ce42c1027e0705b63bdb2e12e4a",
+    "evals/fixtures/zh-word-manifest.json": "a49a314671989d542431219ac8a93b87fb894d210782891934f66b093509a580",
+    "evals/results/2026-07-20-iteration-2/benchmark.json": "690ab608a89f8e7f39b441c9e45335e9279354d314b178080f00620a1a319057",
+    "evals/results/2026-07-20-iteration-2/benchmark.md": "1e08f78757d0e3693f73d2532f9f93f7a3ded9443eca10df071243512bbba2a0",
+    "evals/results/2026-07-20-iteration-2/grader-summary.md": "04856aedbfeccd699e52b50cf6ea883156c94a53223c1145c957247d8fcf51d7",
+    "evals/results/2026-07-20-iteration-2/review.html": "56111c380959cb178d4900d123608fd4251afa69ad99b5e70aaec4744eb4912d",
+    "evals/results/2026-07-20/analysis-notes.json": "66a33bd5cce1cd4a3ce3caf2b5525e998da476724f5cc6da25eb4e4d92a1b58c",
+    "evals/results/2026-07-20/benchmark.json": "56b364ac9e4425c288fbb9d1c4b8748377e1ef806d52b0a56c041bf3e75601ca",
+    "evals/results/2026-07-20/benchmark.md": "a83c15d39b76eb77c4cf54903c5022401be3b8fd3afc491d3d6e48acd9817378",
+    "evals/results/2026-07-20/eval-1/eval_metadata.json": "71b8d092158a1a6faed2a6b2604183b1c6ddb2b031c4b329ad568e2e03ef9ae2",
+    "evals/results/2026-07-20/eval-1/with_skill/run-1/grading.json": "34f4a577676ec805e25460a6e336b08cbc9cf151d01f1e6064301acd641f974d",
+    "evals/results/2026-07-20/eval-1/with_skill/run-1/outputs/answer.md": "3d3a8b307ed6acad9d3ac8534d96a97e819e14c6d2ab520805bfb01d147a6724",
+    "evals/results/2026-07-20/eval-1/with_skill/run-1/outputs/metrics.json": "665b0b92a4e48b1d648d8c76cc42528d12db383b652d0d5f9d9c80e799443985",
+    "evals/results/2026-07-20/eval-1/with_skill/run-1/timing.json": "e91d3d98e5e5505c22d3448919435af0610f72f0eb382c252ac4f7d5d4c30d04",
+    "evals/results/2026-07-20/eval-1/with_skill/run-1/transcript.md": "376e4197d6057187bc1ac948f948d713b2d223c84fcd336092fea474d83b83c4",
+    "evals/results/2026-07-20/eval-1/without_skill/run-1/grading.json": "7f16a0c56226dcf626e18170d55046896a2d85e840b02780ae6628e160c64b2b",
+    "evals/results/2026-07-20/eval-1/without_skill/run-1/outputs/answer.md": "982f3257318a530456d533fb226c4327aad6cb13c61c229df2ebb4605c8024d3",
+    "evals/results/2026-07-20/eval-1/without_skill/run-1/outputs/metrics.json": "43780d6e8af1f2d17791adc72dfecaf6387c4182b1b117c7fb47eade6cb53549",
+    "evals/results/2026-07-20/eval-1/without_skill/run-1/timing.json": "86bb00b1cf42832e3756a9c726751fe568e8f740e618a87f38e85b7c3e5c5ba8",
+    "evals/results/2026-07-20/eval-1/without_skill/run-1/transcript.md": "876ac1ec964e47c3135c22c4cb71b31e5c5b20553f7be3f41f8f1e730c9b7153",
+    "evals/results/2026-07-20/eval-2/eval_metadata.json": "7c84b09361f4180ec83fed57ba5ad188c6eb288beccc1e6a2e5ceaf88a541903",
+    "evals/results/2026-07-20/eval-2/with_skill/run-1/grading.json": "e8ab999bb566f176823e292866ba4470030a093345a2f83d4fedeb49ffcbfb22",
+    "evals/results/2026-07-20/eval-2/with_skill/run-1/outputs/answer.md": "c4a69bf3f27d26734c076fe496dbef42de3040a8871a5b7413c0211032ac7c06",
+    "evals/results/2026-07-20/eval-2/with_skill/run-1/outputs/metrics.json": "1ff89c035cd33386dd0983817fbc02e61c6d0ad889f04df69be1c72b15d27d34",
+    "evals/results/2026-07-20/eval-2/with_skill/run-1/timing.json": "316e74c3629e14303cb2dad9d5a9922fce22896f4697e3e8c1781119a8dd1c9a",
+    "evals/results/2026-07-20/eval-2/with_skill/run-1/transcript.md": "7631ee0f83afa7d117c34edd405a84cc5f3ba7574e35a28b29ee84ebbb078db6",
+    "evals/results/2026-07-20/eval-2/without_skill/run-1/grading.json": "bb437a3846c797de3b759ca15a324de1caeb8b1af20fa9380af9488c61e438b0",
+    "evals/results/2026-07-20/eval-2/without_skill/run-1/outputs/answer.md": "e840efc74d847151caf9c7c0b45fc1c0d4872e15ad8ea4b07f3d6c6ddcb62ea0",
+    "evals/results/2026-07-20/eval-2/without_skill/run-1/outputs/metrics.json": "e89a999aa75e1cd692b8fd352e81710fb764a2e137538e8b2d00ab4d49fc2211",
+    "evals/results/2026-07-20/eval-2/without_skill/run-1/timing.json": "0080236df32ffd166b8c50f2f127e74a68c69696523dbd443ac53f87ef7cf999",
+    "evals/results/2026-07-20/eval-2/without_skill/run-1/transcript.md": "529e55a45986c36a9a9acf9f952d4fb945e608297f03e90afd8f4e779e0229fa",
+    "evals/results/2026-07-20/eval-3/eval_metadata.json": "02892f6913999de82a220bf1049d3aad4a28a67bf97848fc2b84b97e6929a656",
+    "evals/results/2026-07-20/eval-3/with_skill/run-1/grading.json": "b50bccf31b1ed3b4dbbb3a5f0f341f355fd88dc43cdf6a0c68bdf161e8a08bf1",
+    "evals/results/2026-07-20/eval-3/with_skill/run-1/outputs/answer.md": "a4362a957a1da83e410fd10716f98e39becfa05dedb273cf9adc183bb25196c0",
+    "evals/results/2026-07-20/eval-3/with_skill/run-1/outputs/metrics.json": "24c11bc5cac0310a3e9f85b6183042c24d6326e76f4423265431a5f34f729e46",
+    "evals/results/2026-07-20/eval-3/with_skill/run-1/timing.json": "d64342488a8cd4a125120780aea531d3c3fc313a0d41d2a5e4ee925b3a75b94a",
+    "evals/results/2026-07-20/eval-3/with_skill/run-1/transcript.md": "f71235bc1f5b54f616a3c0a925960163e3966c898a2f93c036268acd4f973781",
+    "evals/results/2026-07-20/eval-3/without_skill/run-1/grading.json": "f09f3e27b75f3aa0460583df30a273cde8f0ab39b3b84da3c5e330b885e71c84",
+    "evals/results/2026-07-20/eval-3/without_skill/run-1/outputs/answer.md": "073507ec4376c6ef64b03b9addaf0f595d7fa7ff900099a564a4df1cf4c2b28f",
+    "evals/results/2026-07-20/eval-3/without_skill/run-1/outputs/metrics.json": "4bf9669c0cd387047f20148b1b22c4afecced2c9c9d178dad4f4bc133d1090c1",
+    "evals/results/2026-07-20/eval-3/without_skill/run-1/timing.json": "91b6eceb7612993472d82ed13ca5ae2a8638be04b2ff6d00939cb3eea5e26c00",
+    "evals/results/2026-07-20/eval-3/without_skill/run-1/transcript.md": "09c0b7eab8238242cceed458cecc77a9942a351689ae6caa5acf64d471eda18e",
+    "evals/results/2026-07-20/review.html": "929a3df77913d26d932b706080051d3de3d7699673cfee1d0cadd401d3065070"
+  },
+  "sections": [
+    {
+      "heading": "按实际任务选入口",
+      "original": "## 按实际任务选入口\n\nWord 任务先用 `probe_mathtype_word`，PPT 任务先用 `probe_mathtype_powerpoint`，Visio 任务先用 `probe_mathtype_visio`，同一任务复用已通过的探测结果。本地探测优先读取 Windows 为 `Equation.DSMT4` 注册的 MathType 可执行文件。若未就绪，查看返回的实际路径、加载的模板与对应应用的就绪项。\n\n| 任务 | 处理方式 |\n|---|---|\n| 在 Word 里把某个公式改成可编辑对象 | 先用 `probe_mathtype_word`。已有唯一标记时直接准备清单。普通文本先 `scan_mathtype_candidates` 定位，再 `mark_mathtype_document` 在副本标记目标文字。只处理用户指定的式子及其指定引用。 |\n| 核对原有公式、修复移动公式后失效的编号 | 只核验时用 `validate_mathtype_word_document`。刷新域时给 `update_mathtype_word_fields` 明确的副本输出路径，再逐条核对正文显示号与目标书签，尤其是引用位于公式之前的情况。 |\n| 将论文中的公式放入组会 PPT | 先核原页的式号、上下标和字体含义，例如区分正序上标与加号。准备内容等价的 TeX 与 Presentation MathML，调用 `probe_mathtype_powerpoint` 后按下方 PPT 流程操作。桥接程序按**整页宽度**居中。必须保持双栏栏内位置的版面，应在编辑前说明这个限制。 |\n| 修复 Visio 中已错乱的公式 | 先读 [Visio 定点修复](references/visio-repair.md)，用本地命令扫描并定位用户指定的对象，再修复、预览和实际审图。保留位置、尺寸、分组与连接关系。 |\n| 编排 Word 原生右编号及样式 | 先读 [编号与引用](references/numbering-and-references.md)，检查模板规则；有歧义时确认章节边界，再准备 `word_options`。 |\n| 按原稿编号引用来源 | 论文原式号用于溯源，新增的 Word 动态编号由当前文档决定。优先沿用模板中一致的原生编号规则，歧义时确认；新文档默认 `(1)`、`(2)`。 |\n\n局部公式替换保留周围文字、母版和图表。新撰写或明确要求润色时，再用学术排版指南完善公式引出语、定义和单位。定页模板还要复核编号宏插入的空段、分页和右侧式号位置。\n\n",
+      "destination": "skills/mathtype-for-office/references/task-routing.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "Non-negotiable invariants",
+      "original": "## Non-negotiable invariants\n\n- Word equations are `Equation.DSMT4` inline OLE objects created by MathType Toggle TeX.\n- Numbered displays use MathType `MACROBUTTON MTPlaceRef` and `SEQ MTEqn` fields.\n- References use `MTCommand_InsertEqnRef`, its `MTReference` placeholder, and the target number's `MTPlaceRef` action. A resolved reference is a `GOTOBUTTON` containing a nested `REF` to a `ZEqnNum...` bookmark.\n- Resolve numbering from explicit task settings, then consistent native template rules; new documents default to `(1)`, `(2)`, `(3)`. Confirm ambiguous chapter boundaries.\n- Scope styles to newly created equations by default. Use `word_options.apply_to: \"document\"` only for an explicit document-wide numbering/paragraph request. Formula-internal styling is preserved.\n- Never substitute Word numbered lists, captions, `SEQ Equation`, OMath, Unicode-only text, images, or manually typed numbers. Use those only as an explicitly accepted, clearly labeled fallback when MathType is unavailable.\n- PowerPoint equations are centered, floating `Equation.DSMT4` OLE objects. PowerPoint has no MathType-native equivalent of Word's equation-number/reference fields, so do not imitate them with typed numbers or links.\n- Keep newly inserted equations at their native MathType size. Use `height_points` only in PowerPoint manifests when the user requests a specific size.\n- Keep each symbol's mathematical role and font style consistent across display equations, inline math, prose, captions, and definitions.\n- Keep Word, PowerPoint, and MathType automation silent: leave application windows hidden, suppress modal alerts, do not steal focus, and do not automate visible UI with mouse, keyboard, `AppActivate`, or `SendKeys`. If a step cannot run silently, stop and report the limitation.\n\n",
+      "destination": "skills/mathtype-for-office/references/common-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "整段原样移动"
+      ]
+    },
+    {
+      "heading": "Terminal selection",
+      "original": "## Terminal selection\n\n- Detect the active terminal and available executables before invoking the bridge.\n- Use PowerShell 7 directly when the active host is `pwsh.exe` 7 or later.\n- From Bash on Windows, including Git Bash, or from CMD, invoke the same Windows `pwsh.exe` bridge commands. From WSL Bash, invoke Windows `pwsh.exe`; Linux `pwsh` cannot automate Windows Office COM.\n- Never run the bridge inside Windows PowerShell 5.1. If 5.1 is active, switch to Git Bash or CMD and invoke Windows `pwsh.exe` there.\n- When `pwsh.exe` is missing, the MCP server installs PowerShell 7.6.6 (LTS) for the current user on the first tool call that needs it (official GitHub ZIP into `%USERPROFILE%\\.mathtype-for-word\\PowerShell\\<version>`, pinned SHA-256 and Microsoft signature checked, no administrator rights, PATH unchanged). While it installs, the call fails with `powershell.status: installing`; tell the user and call the tool again a minute later. The call after it finishes fails with `powershell.status: installed` and a `notice`; relay the notice and call the tool again. Without MCP, run `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/ensure-pwsh.ps1` from any terminal, with a shell timeout of several minutes (it downloads about 106 MB); it prints one JSON line whose `path` replaces `pwsh.exe` in the commands below, and `installed: true` means it installed PowerShell 7 now. `python scripts\\mathtype_batch.py render` installs it the same way and returns the `notice`.\n- Whenever PowerShell 7 is installed this way (a tool result's `notice`, or `installed: true`), tell the user which version was installed, the folder, and the source, in the user's language.\n- If the installation fails (`powershell.status: failed`, or `ok: false`), stop and ask the user to install PowerShell 7, for example with the MSI installer `winget install --id Microsoft.PowerShell --source winget --installer-type wix` (administrator rights), or using <https://learn.microsoft.com/zh-tw/powershell/scripting/install/microsoft-update-faq?view=powershell-7.6>. Do not silently downgrade the workflow.\n- Read [installation-matrix.md](references/installation-matrix.md) for cross-shell commands and agent-specific installation paths.\n\n",
+      "destination": "skills/mathtype-for-office/references/terminal-selection.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "Working copies and outputs",
+      "original": "## Working copies and outputs\n\n- Resolve input, output, candidate list and manifest paths to absolute paths. Use the project's working copy and any user-specified output name. For an unspecified document name, a descriptive `-mathtype` suffix identifies the result.\n- Keep temporary manifests, reports and bridge checkpoints in the work area. When a joint EndNote and MathType workflow is explicitly requested and both tools are available, continue on one shared working copy, then validate the final copy for both operations.\n\n",
+      "destination": "skills/mathtype-for-office/references/common-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "整段原样移动"
+      ]
+    },
+    {
+      "heading": "Word equation creation and replacement",
+      "original": "## Word equation creation and replacement\n\n1. Preserve the input DOCX and choose an explicit output path.\n2. Call `probe_mathtype_word` once per task, not before every render. Stop on a failed prerequisite; report the exact failed check.\n3. Inventory the requested equations and the passages referring to them. For a full manuscript, cover every candidate. For a targeted edit, limit the manifest to the requested equations and references. When markers are missing, use `scan_mathtype_candidates` to obtain exact paragraph text and math signals, then `mark_mathtype_document` on a working copy. Give every occurrence its own marker. A reference marker covers the number, such as `(1)`, leaving “式” or “Eq.” in the prose. A display marker occupies its own paragraph. Split mixed prose and math in the working copy only when the requested layout permits it.\n4. Create a schema v1 JSON manifest. Read [workflow-and-schema.md](references/workflow-and-schema.md) for the exact contract and examples.\n5. Use [academic-equation-style.md](references/academic-equation-style.md) for symbol roles, placement and typography. Apply its prose and definition patterns when authoring or revising prose is in scope. For a conversion, preserve the author's symbols, wording and established physical units.\n6. Call `render_mathtype_word_document`. Do not edit the same DOCX concurrently in Word. Manifests whose equations plus references exceed `batch_size` (default 40) render in fresh Word sessions with checkpoints; a foreground render runs all of them in one tool call, which can outlast the client's time limit (Codex: 1200 s with the plugin), so for such manifests pass `background: true` and poll `get_mathtype_render_status` while its status is `queued` or `running`, and stop on any other status. On `interrupted`, call render again with the same paths (and `background: true` again) to resume from the last checkpoint. On `failed`, read `error` first: a bad marker, TeX, or validation result needs a corrected manifest or document, which starts the job over.\n7. Read the render result's `validation` (for a background job, `result.validation` from `get_mathtype_render_status` once it is `completed`). The bridge validates the saved file against the whole manifest before it publishes the output, so a successful render already carries the `ok: true` report; do not call `validate_mathtype_word_document` again for it. Require `ok: true` for the manifest rendered. When the user intentionally leaves other Word markers for a later pass, `partial_manifest: true` permits those unrelated placeholders. Its own targets must resolve. Report the portion actually validated. Call the validate tool only to re-check a document changed later, with the same manifest and the render's `existing_number_fields` and `existing_references`.\n8. Validation reads every saved equation and rejects untranslated TeX or unmapped symbols. Complete the [visual verification workflow](references/visual-verification.md) on the final output, including all output pages and the requested formula crops. A render's `ok: true` means structural validation, not completed visual review.\n9. Report the output path, counts, native fields, automatic checks and recorded visual verdict separately. A batched Word job needs one preview after its final chunk, not a preview for every checkpoint.\n\n",
+      "destination": "skills/mathtype-for-office/references/word-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "PowerPoint equation creation and replacement",
+      "original": "## PowerPoint equation creation and replacement\n\n1. Preserve the input PPTX and choose a distinct output path.\n2. Call `probe_mathtype_powerpoint` once per task. Stop and report the exact failed check when `powerpoint_ready` is false.\n3. Put each `{{MATH:id}}` marker alone in a top-level, ungrouped text box. The result is a floating OLE object centered on the slide. Check for overlap with figures and columns in the supplied template.\n4. Create a presentation schema v1 manifest, apply [academic-equation-style.md](references/academic-equation-style.md), and read [powerpoint-workflow.md](references/powerpoint-workflow.md).\n5. Call `render_mathtype_powerpoint_presentation` with `backend: \"auto\"`. A qualified native backend creates and fills each object directly in PowerPoint. Read `backend_used` and `backend_fallback_reason`; `word_bridge` uses hidden Word and explicit non-linked OLE paste. `backend: \"native\"` refuses unqualified environments. Structural validation must pass.\n6. Complete [visual verification](references/visual-verification.md): inspect every output slide and every requested formula crop, then record the hash-bound verdict.\n7. Report that the result contains editable floating MathType OLE objects and that Word-style dynamic numbering/references are unavailable in PPTX.\n\n",
+      "destination": "skills/mathtype-for-office/references/powerpoint-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "Visio drawing workflow",
+      "original": "## Visio drawing workflow\n\nUse [Visio workflow](references/visio-workflow.md) for marker placement, the JSON manifest and verification of the saved VSDX. Use a separate output drawing. Keep existing diagram text and connectors in place.\n\n",
+      "destination": "skills/mathtype-for-office/references/visio-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "MCP tools",
+      "original": "## MCP tools\n\nUse the bundled local MCP server when available:\n\n- `probe_mathtype_word`: read-only prerequisite check.\n- `configure_mathtype_word_defaults`: persist the packaged default profile and MathType warning preferences. Invoke only when the user asks to configure defaults or during an explicitly requested installation.\n- `scan_mathtype_candidates`: read-only scan of a draft for plain-text mathematics; writes a candidates JSON.\n- `mark_mathtype_document`: replace exact text spans with markers in a new DOCX; all marks apply or nothing is saved.\n- `render_mathtype_word_document`: marker-driven conversion and reference placement; batched, resumable, and optionally in the background.\n- `get_mathtype_render_status`: progress, log tail, and final result of a render job, keyed by its output path.\n- `validate_mathtype_word_document`: read-only structural validation.\n- `update_mathtype_word_fields`: update number/reference fields after moving, adding, or deleting equations.\n- `probe_mathtype_powerpoint`: verify the desktop PowerPoint and MathType 7 integration.\n- `render_mathtype_powerpoint_presentation`: replace marker-only text boxes with centered, editable MathType OLE objects.\n- `validate_mathtype_powerpoint_presentation`: verify expected named OLE objects, centering, and resolved markers.\n- `probe_mathtype_visio`: check Visio and MathType prerequisites.\n- `render_mathtype_visio_drawing`: render a separate editable VSDX.\n- `validate_mathtype_visio_drawing`: verify saved embedded equations.\n- `preview_mathtype_office_document`: reopen DOCX/PPTX/VSDX in its native hidden host and export page/formula/comparison images; automatic checks leave visual review pending.\n- `record_mathtype_visual_review`: record actual image inspection with document, manifest and image hashes and complete page/formula coverage.\n\nIf MCP is unavailable, run the same bridge and job runner directly from the plugin root. Render through the job runner, which batches, checkpoints, and resumes exactly like `render_mathtype_word_document`; run the same `render` command again to resume:\n\n```powershell\n# Resolve these variables from the user's attached or repository files; never reuse a sample path literally.\npwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\mathtype-word.ps1 -Action probe\npwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\mathtype-word.ps1 -Action scan -InputPath $draftDocx -OutputPath $candidatesJson\npwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\mathtype-word.ps1 -Action mark -InputPath $draftDocx -OutputPath $inputDocx -MarksPath $marksJson\npython scripts\\mathtype_batch.py render --input $inputDocx --output $outputDocx --manifest $manifestJson --batch-size 40\npython scripts\\mathtype_batch.py status --output $outputDocx\npwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\mathtype-word.ps1 -Action validate -InputPath $outputDocx -ManifestPath $manifestJson\n```\n\nWithout Python, `-Action render` on the bridge renders in one Word session; use it only for manifests of at most 40 equations plus references. Every command prints one ASCII JSON line.\n\n",
+      "destination": "skills/mathtype-for-office/references/mcp-tools.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "整段原样移动"
+      ]
+    },
+    {
+      "heading": "Manifest decisions",
+      "original": "## Manifest decisions\n\n- Use stable ASCII IDs such as `energy_balance` or `eq_motion_x`.\n- Use collision-resistant visible markers such as `{{MATH:eq_motion_x}}` and `{{EQREF:eq_motion_x}}`.\n- Each marker must occur exactly once. Never reuse a marker.\n- Map `inline` to `layout: \"inline\", numbered: false`.\n- Map `display` to `layout: \"display\", numbered: false`.\n- Map `display_numbered` to `layout: \"display\", numbered: true`.\n- Map each `reference` occurrence to its own unique `references[].marker`; multiple markers may target the same numbered equation.\n- For authored equations, promote a display to `display_numbered` when a passage in scope needs a dynamic reference to it. Preserve any explicit numbering scope.\n- Only display equations may set `numbered: true`. Never create a reference to an unnumbered equation.\n- Every reference target must exist and be numbered.\n- Keep TeX on one line. Prefer MathType-compatible TeX primitives, and avoid the commands MathType does not translate ([troubleshooting.md](references/troubleshooting.md#tex-that-toggle-tex-does-not-translate)), such as `\\bm`, `\\widetilde`, `\\lvert`, `\\iff`, `\\Longrightarrow`, `\\lceil`, and `aligned`. Put an accent inside a bold command (`\\boldsymbol{\\tilde{M}}`, `\\mathbf{\\hat{x}}`), not around it: Word's PDF export drops an accent drawn around a bold symbol. Do not depend on document preambles, user macros, packages, `\\label`, or `\\ref`.\n- Escape backslashes correctly in JSON. For example, TeX `\\frac{a}{b}` is JSON string `\"\\\\frac{a}{b}\"`.\n- `numbered` defaults to `false` and `references` may be omitted. A paragraph with exact line spacing, or a table row with an exact height, lower than a new equation switches to an at-least value of the same size; set `exact_line_spacing: \"keep\"` only when the user requires exact spacing, and report the clipped-equation warning.\n\n",
+      "destination": "skills/mathtype-for-office/references/common-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "Numbering and reference policy",
+      "original": "## Numbering and reference policy\n\nRead [numbering-and-references.md](references/numbering-and-references.md) for template inspection, confirmed chapter boundaries, the optional `word_options`, native commands and saved-field checks. Existing chapter/section numbering is supported. Number/paragraph styling is distinct from formula-internal fonts and sizes; this version preserves internal styling.\n\n",
+      "destination": "skills/mathtype-for-office/references/word-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "Local tasks supplied with the skill",
+      "original": "## Local tasks supplied with the skill\n\nUse `scripts/invoke-office-task.ps1` from this skill's actual installation for `inspect-word-numbering`, `scan-visio` and `repair-visio`. The wrapper finds the packaged Python/PowerShell runtime relative to the installed skill; it does not require a source checkout. Read the matching reference for inputs and JSON results. These tasks share execution protection with MCP and add no MCP tools. Keep the existing render/update/validate/preview/review MCP workflow for those operations.\n\n",
+      "destination": "skills/mathtype-for-office/references/local-commands.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "\n1.8.0 接入说明：这三个本地任务现在也提供同实现的 MCP 工具。优先使用 `inspect_mathtype_word_numbering`、`scan_mathtype_visio_equations`、`repair_mathtype_visio_drawing`；下列 CLI 保留兼容。历史上“本地任务不新增 MCP”的限定仅适用于 1.7.0。专项 skill 使用 CLI 回退时，`$skillDirectory` 指向同插件的 `mathtype-for-office` 目录。\n\n",
+      "reason": [
+        "追加 1.8.0 接入说明，保留原 CLI 参数、示例及 1.7.0 历史描述"
+      ]
+    },
+    {
+      "heading": "Editing existing documents",
+      "original": "## Editing existing documents\n\n- Use markers for deterministic edits. If the document has no markers, create a working copy and insert unique markers at the intended ranges before rendering.\n- Rendering converts only the marked ranges: existing MathType objects stay byte-identical, and validation expects the document's existing numbers and references plus the manifest's (`existing_number_fields` and `existing_references` in the render result).\n- Never use broad find/replace on TeX fragments or equation text.\n- After moving or deleting numbered equations, update fields into a working copy and validate again. Compare each affected reference’s displayed number with its target `ZEqnNum…` bookmark in the saved file, especially when the reference precedes its target. If a valid target has a stale displayed number, run `update_mathtype_word_fields` once more into another working copy and recheck. If it still disagrees, report the exact reference and target before delivery.\n- Do not unlink, flatten, or convert the MathType fields or OLE objects.\n- Do not overwrite a locked file. Ask the user to close it or select another output path.\n\n",
+      "destination": "skills/mathtype-for-office/references/word-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "整段原样移动"
+      ]
+    },
+    {
+      "heading": "Advanced ribbon operations",
+      "original": "## Advanced ribbon operations\n\nThe screenshot-level workflow also includes symbol palettes, equation browsing, preferences, whole-document formatting, conversion, export, MathPage, and help. Read [advanced-ribbon-operations.md](references/advanced-ribbon-operations.md) before using any of them. The MCP surface intentionally automates only the deterministic subset; interactive or whole-document commands require explicit scope, a preserved source, and visual review.\n\n",
+      "destination": "skills/mathtype-for-office/references/word-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "PowerPoint boundary",
+      "original": "## PowerPoint boundary\n\n- Use desktop **MathType for Windows**, not the Microsoft 365 task-pane add-in.\n- Treat every PowerPoint equation as a floating object; there is no inline OLE placement.\n- Keep Word, PowerPoint, and MathType hidden. Qualified native PPTX rendering uses neither Word nor the clipboard. An explicitly reported `word_bridge` fallback uses hidden Word conversion and transfers only the native OLE object, replacing clipboard contents.\n- Do not launch Word yourself for a PPTX job. The bridge owns any conversion session needed by its selected backend; the pre-job Word process baseline must remain intact.\n- Ask the user to save and close a presentation they have open before rendering or validating it; the bridge refuses a presentation that is already open in PowerPoint.\n- Do not promise MathType-native PowerPoint equation numbering or cross-references. Keep those features in Word, or ask the user to accept a clearly labeled static slide annotation.\n- Do not rasterize equations. A valid PPTX output retains `Equation.DSMT4` and opens in desktop MathType when edited.\n\n",
+      "destination": "skills/mathtype-for-office/references/powerpoint-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "整段原样移动"
+      ]
+    },
+    {
+      "heading": "Validation gates",
+      "original": "## Validation gates\n\nTreat any of these as a failed deliverable:\n\n- Missing `Equation.DSMT4` objects.\n- Any Word built-in `OMath` object when the requested equations must all be MathType.\n- A numbered equation without its native `MACROBUTTON MTPlaceRef` and hidden/current `SEQ MTEqn` fields or the requested format.\n- Chapter/section fields or cached values that disagree with the selected native rules.\n- A reference without `GOTOBUTTON`, nested `REF`, or a live `ZEqnNum...` bookmark.\n- An unresolved equation or reference marker in the requested scope, or unresolved markers elsewhere in a final full-manuscript validation.\n- Equation counters that disagree with native increments, confirmed starts or reset points, or reference displays that disagree with target bookmarks.\n- `Error! Reference source not found.`\n- A manifest equation whose MathType object holds untranslated TeX (red text) or an unmapped symbol (a diamond).\n\n",
+      "destination": "skills/mathtype-for-office/references/common-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "整段原样移动"
+      ]
+    },
+    {
+      "heading": "Failure handling",
+      "original": "## Failure handling\n\n- If probe fails, use [troubleshooting.md](references/troubleshooting.md); do not silently fall back.\n- If Toggle TeX does not create exactly one `Equation.DSMT4` object, preserve the input, stop, and report the equation ID and TeX.\n- If MathType fails to create or resolve `MTReference`, preserve the failed output only for diagnosis and do not present it as complete.\n- If the MCP watchdog reports a timeout, record `bridge_office_pids`, `isolated_office_processes_terminated`, `new_office_pids_left_running`, and the cleanup result, verify the warning preferences were restored (`%APPDATA%\\MathTypeForWordAgent\\warning-preferences.json` absent means the user's values are back; present means the next render, render-pptx, or configure-defaults call restores them when it takes the bridge lock), then retry only the smallest fixture once before escalating. For `render_mathtype_word_document`, these keys are in the `timeouts` list of the render result, successful or failed, or of `get_mathtype_render_status`; other tools report them at the top level. The watchdog terminates only Office processes the bridge logged as its own; it never terminates other new Word or PowerPoint windows.\n- A bridge killed before it finishes (with its MCP server, or by ending a background job's process, the `pid` in its status) skips its own cleanup. The next render, render-pptx, or configure-defaults call ends the hidden Word or PowerPoint that the killed run launched (unless it now shows a document window or a slide show) and restores the warning preferences when it takes the bridge lock.\n- If validation names untranslated TeX or a diamond, replace that command using [troubleshooting.md](references/troubleshooting.md#tex-that-toggle-tex-does-not-translate) and render again from the preserved input. When no supported form exists, split the expression or ask for a MathType-authored source equation.\n- Word COM is single-user desktop automation. Do not run two render jobs concurrently in the same Windows profile. The job runner refuses a second Word render job, and the MCP tools `render_mathtype_powerpoint_presentation` and `configure_mathtype_word_defaults` are refused while a Word render job is active. A direct `mathtype-word.ps1 -Action render-pptx` or `-Action configure-defaults` call is not checked: do not start one while `python scripts\\mathtype_batch.py status --output <docx>` reports `queued` or `running`.\n\n",
+      "destination": "skills/mathtype-for-office/references/common-workflow.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    },
+    {
+      "heading": "Reference routing",
+      "original": "## Reference routing\n\n- Manifest design and end-to-end examples: [workflow-and-schema.md](references/workflow-and-schema.md)\n- Native right numbering, template checks, chapter rules and paragraph/number styles: [numbering-and-references.md](references/numbering-and-references.md)\n- Academic placement, consistent symbol typography, definitions, units, and TeX/MathML guidance: [academic-equation-style.md](references/academic-equation-style.md)\n- Terminal selection plus Claude Code, Claude Desktop, Codex, and ChatGPT Desktop setup: [installation-matrix.md](references/installation-matrix.md)\n- Errors, recovery, and fallback boundary: [troubleshooting.md](references/troubleshooting.md)\n- MathType ribbon capability matrix and guarded interactive commands: [advanced-ribbon-operations.md](references/advanced-ribbon-operations.md)\n- PowerPoint manifest, floating-object workflow, and validation: [powerpoint-workflow.md](references/powerpoint-workflow.md)\n- Every final Office deliverable, automatic image checks and actual review recording: [visual-verification.md](references/visual-verification.md)\n\n- Existing Visio scrambled-equation repair, selection and native cache rebuilding: [visio-repair.md](references/visio-repair.md)\n",
+      "destination": "skills/mathtype-for-office/references/reference-index.md",
+      "adaptation": "relative_reference_prefix_only",
+      "appendix": "",
+      "reason": [
+        "相对引用随正文移入 references，去掉一层 references/ 前缀"
+      ]
+    }
+  ]
+}

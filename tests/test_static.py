@@ -36,15 +36,15 @@ class StaticContractTests(unittest.TestCase):
                 json.loads(path.read_text(encoding="utf-8"))
 
     def test_skill_frontmatter_and_name(self) -> None:
-        path = ROOT / "skills" / "mathtype-for-office" / "SKILL.md"
-        text = path.read_text(encoding="utf-8")
-        self.assertTrue(text.startswith("---\n"))
-        self.assertRegex(text, r"(?m)^name: mathtype-for-office$")
-        self.assertRegex(text, r"(?m)^description: .+MathType.+$")
-        self.assertLessEqual(len(text.splitlines()), 500)
+        for path in (ROOT / "skills").glob("*/SKILL.md"):
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("---\n"))
+            self.assertRegex(text, rf"(?m)^name: {re.escape(path.parent.name)}$")
+            self.assertRegex(text, r"(?m)^description: .+MathType.+$")
+            self.assertLessEqual(len(text.splitlines()), 500)
 
     def test_shared_output_coordination_contract(self) -> None:
-        text = (ROOT / "skills" / "mathtype-for-office" / "SKILL.md").read_text(
+        text = (ROOT / "skills" / "mathtype-for-office" / "references" / "common-workflow.md").read_text(
             encoding="utf-8"
         )
         for phrase in (
@@ -279,7 +279,7 @@ class StaticContractTests(unittest.TestCase):
 
     def test_silent_office_policy_and_issue_links(self) -> None:
         bridge = (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8")
-        skill = (ROOT / "skills" / "mathtype-for-office" / "SKILL.md").read_text(encoding="utf-8")
+        skill = (ROOT / "skills" / "mathtype-for-office" / "references" / "common-workflow.md").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         readme_zh = (ROOT / "README-zhTW.md").read_text(encoding="utf-8")
         self.assertIn("$script:Word.Visible = $false", bridge)
@@ -324,7 +324,7 @@ class StaticContractTests(unittest.TestCase):
                     self.assertTrue(same(skill.read(f"mathtype-for-office/{name}"), path))
 
     def test_release_versions_are_aligned(self) -> None:
-        expected = "1.7.0"
+        expected = "1.8.0"
         expected_author = "Jia-Ming Zhou (Felimet)"
         for path in (
             ROOT / ".claude-plugin" / "plugin.json",
@@ -333,6 +333,10 @@ class StaticContractTests(unittest.TestCase):
             manifest = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(manifest["version"], expected)
             self.assertEqual(manifest["author"]["name"], expected_author)
+        for path in (ROOT / "skills").glob("*/SKILL.md"):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn(f"version: {expected}", text)
+            self.assertIn(f"author: {expected_author}", text)
         skill = (ROOT / "skills" / "mathtype-for-office" / "SKILL.md").read_text(encoding="utf-8")
         server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8") + (ROOT / "scripts" / "office_runtime.py").read_text(encoding="utf-8")
         self.assertIn(f"version: {expected}", skill)

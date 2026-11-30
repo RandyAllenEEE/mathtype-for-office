@@ -63,3 +63,28 @@ Require all of the following before claiming completion:
 - No unresolved `{{MATH:...}}` marker.
 - Full-size rendered slide inspection with no clipping, overlap, or illegible equation sizing.
 - No Word, PowerPoint, or MathType process created by the render action remains after completion.
+
+## PowerPoint equation creation and replacement
+
+1. Preserve the input PPTX and choose a distinct output path.
+2. Call `probe_mathtype_powerpoint` once per task. Stop and report the exact failed check when `powerpoint_ready` is false.
+3. Put each `{{MATH:id}}` marker alone in a top-level, ungrouped text box. The result is a floating OLE object centered on the slide. Check for overlap with figures and columns in the supplied template.
+4. Create a presentation schema v1 manifest, apply [academic-equation-style.md](academic-equation-style.md), and read [powerpoint-workflow.md](powerpoint-workflow.md).
+5. Call `render_mathtype_powerpoint_presentation` with `backend: "auto"`. A qualified native backend creates and fills each object directly in PowerPoint. Read `backend_used` and `backend_fallback_reason`; `word_bridge` uses hidden Word and explicit non-linked OLE paste. `backend: "native"` refuses unqualified environments. Structural validation must pass.
+6. Complete [visual verification](visual-verification.md): inspect every output slide and every requested formula crop, then record the hash-bound verdict.
+7. Report that the result contains editable floating MathType OLE objects and that Word-style dynamic numbering/references are unavailable in PPTX.
+
+
+## PowerPoint boundary
+
+- Use desktop **MathType for Windows**, not the Microsoft 365 task-pane add-in.
+- Treat every PowerPoint equation as a floating object; there is no inline OLE placement.
+- Keep Word, PowerPoint, and MathType hidden. Qualified native PPTX rendering uses neither Word nor the clipboard. An explicitly reported `word_bridge` fallback uses hidden Word conversion and transfers only the native OLE object, replacing clipboard contents.
+- Do not launch Word yourself for a PPTX job. The bridge owns any conversion session needed by its selected backend; the pre-job Word process baseline must remain intact.
+- Ask the user to save and close a presentation they have open before rendering or validating it; the bridge refuses a presentation that is already open in PowerPoint.
+- Do not promise MathType-native PowerPoint equation numbering or cross-references. Keep those features in Word, or ask the user to accept a clearly labeled static slide annotation.
+- Do not rasterize equations. A valid PPTX output retains `Equation.DSMT4` and opens in desktop MathType when edited.
+
+## 1.8.0 transport compatibility note
+
+The backend selection wording above describes the existing engine and bridge CLI. The compatible `render_mathtype_powerpoint_presentation` MCP schema does not expose a `backend` argument: omit it and the existing engine uses `auto`. To explicitly force `native` or `word_bridge`, use the retained installed `scripts/invoke-bridge.ps1` wrapper with `-Action render-pptx` and `-Backend native` or `-Backend word_bridge`, the same absolute paths, and the existing safety/active-job rules. Do not send a schema-external `backend` field to MCP. This clarification changes no backend or rendering behavior.

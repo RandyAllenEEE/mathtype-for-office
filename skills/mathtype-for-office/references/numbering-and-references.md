@@ -63,3 +63,9 @@ The 1.6.0 workflow could display `(n)` but store a section-aware format. Inspect
 Batches carry normalized `word_options`; changed input/manifest hashes invalidate stale checkpoints. The final file gets one full preview and actual image review. Recheck after moving/deleting equations and refresh fields into a working copy when needed.
 
 The full plugin's `examples/word-chapter-manifest.json` is a runnable three-equation example with a forward reference, two chapter anchors and references across batches. Its input paragraphs are `Forward reference {{EQREF:fwd}}.`, `Chapter two`, `{{MATH:a}}`, `{{MATH:b}}`, `Chapter three`, `{{MATH:c}}`, and `References {{EQREF:a}} and {{EQREF:c}}.`. Render with `batch_size: 2` after confirming those chapter boundaries. For a consistent existing template, omit the format or set `number_format: "auto"` and omit unneeded boundaries.
+
+## 1.8.0 MCP inspection (CLI retained)
+
+The earlier local-only wording describes 1.7.0. Prefer `inspect_mathtype_word_numbering(document_path)` in the 1.8.0 full plugin. It calls the same `inspect-word-numbering` shared entry directly and returns the original JSON, including hashes, native fields, styles and `needs_confirmation`. The CLI command and installed wrapper remain compatible.
+
+For template numbering, inspect before preparing the schema v1 manifest, resolve conflicts with the user, and reuse consistent existing rules. For confirmed chapter numbering, retain the `word_options` example and native creation/update/reference workflow above. Across batches, use the same configuration, stable boundary anchors and existing checkpoint/resume path; this MCP migration adds no numbering or recovery algorithm.

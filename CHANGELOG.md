@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+
+## [1.8.0] - 2026-11-30
+
+- Add three synchronous MCP adapters for native Word numbering inspection, offline recursive Visio scan and hash-bound selected Visio repair (19 tools total), directly reusing the existing CLI/runtime implementation.
+- Migrate every original skill section without deletion into canonical bundled references; expose a thin compatible root and Word, PowerPoint and Visio specialists, all sharing one MCP server. Preserve the standalone `.skill` three-host workflows.
+- Retain the original 16 tool schemas, all local commands, native generation/numbering/repair, batch recovery, safety controls, references and upstream evaluation materials. Correct only the Word validator's outdated simple-number-only description.
+- Add exact content/interface migration auditing, extracted-package link checks, adapter failure/offline tests and independent routing/serial Office acceptance evidence. Machine checks and actual visual review remain separate.
+
 ## [1.7.0] - 2026-11-30
 
 - Add skill-facing local commands for Word numbering inspection and selected Visio repair; retain the existing 16 MCP tools. CLI and MCP share PowerShell discovery, timeout protection and owned-process cleanup.

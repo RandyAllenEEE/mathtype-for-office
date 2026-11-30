@@ -1,0 +1,13 @@
+interface:
+  display_name: "MathType for Word"
+  short_description: "Word 原生 MathType 公式及专项验收"
+  default_prompt: "用 $mathtype-word 处理指定的 Word 公式，保留范围与布局并实际审图。"
+policy:
+  allow_implicit_invocation: true
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "mathtype-for-office"
+      description: "MathType for Office MCP server"
+      transport: "stdio"

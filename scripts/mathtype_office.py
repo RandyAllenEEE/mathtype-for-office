@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Skill-facing local tasks. Does not register additional MCP tools."""
+"""Shared local Office tasks used directly by the CLI and MCP adapters."""
 from __future__ import annotations
 import argparse
 import json

@@ -1,6 +1,6 @@
 interface:
   display_name: "MathType for Office"
-  short_description: "制作可编辑的 Word、PowerPoint 与 Visio 公式，核验 Word 编号和引用"
+  short_description: "MathType 跨软件任务与原入口兼容路由"
   default_prompt: "用 $mathtype-for-office 将稿件中指定的公式改成可编辑的 MathType 对象，保留版式并核验。"
 policy:
   allow_implicit_invocation: true

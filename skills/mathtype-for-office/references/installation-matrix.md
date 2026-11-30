@@ -132,3 +132,11 @@ ChatGPT cannot connect directly to this repository's local stdio command. It req
 4. Validate every output and require `ok: true`.
 5. Open the DOCX in Word and confirm that double-clicking the equation opens MathType and the reference navigates to the number.
 6. Open the PPTX in PowerPoint and confirm that editing the floating equation opens desktop MathType.
+
+## 1.8.0 discovery and portable compatibility
+
+The complete plugin registers four implicitly discoverable skills (`mathtype-for-office`, `mathtype-word`, `mathtype-powerpoint`, `mathtype-visio`) and one shared stdio MCP service with 19 tools. Install/update the plugin once; do not add a second manual server for the new skills. Resolve packaged resources relative to the actual installation, never a repository checkout or fixed version directory.
+
+The original `dist/mathtype-for-office.skill` remains the portable compatibility package. Its root routes to complete internal Word/PowerPoint/Visio references even when the three specialist skills are absent; all original CLI examples are retained. A portable skill alone does not install the Office runtime: retain the existing full-plugin/runtime registration steps above. Prefer the full plugin for automatic specialist discovery.
+
+After upgrade, separately verify installed revision/version, four discovered skill entrypoints, a real MCP handshake listing 19 tools, and actual calls to the three new tools. If a running host still caches an old skill/tool list, distinguish this from successful file installation and verify the refreshed host before claiming activation. Preserve existing plugins, settings and user Office sessions.

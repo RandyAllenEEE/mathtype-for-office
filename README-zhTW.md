@@ -237,3 +237,13 @@ python scripts/package_plugin.py
 ## 授權
 
 [MIT](LICENSE)
+
+## 1.8.0：19 個 MCP 工具與四個無損遷移 Skill
+
+完整插件包含 `mathtype-for-office` 薄總入口，以及 `mathtype-word`、`mathtype-powerpoint`、`mathtype-visio` 三個專項入口。四者自動發現、共用單一 MCP。原 `$mathtype-for-office` 顯式呼叫與獨立 `.skill` 包透過包內參考資料保留三宿主完整流程。
+
+新增 `inspect_mathtype_word_numbering(document_path)`、`scan_mathtype_visio_equations(drawing_path)`、`repair_mathtype_visio_drawing(input_path, output_path, source_sha256, targets, overwrite=false)`，合計 19 個工具。離線掃描不啟動 Office 或安裝 PowerShell；定點修復仍同步等待原有實作及檢查，採來源及原生資料雜湊綁定的明確目標與獨立輸出。原 16 個工具的介面、全部 CLI 命令及檔案清單保持相容。
+
+上方 1.7.0 小節記錄歷史上的本地命令入口。1.8.0 僅搬移完整正文並適配必要路徑、介面及版本，不精簡或刪減既有流程、範例、約束及測試；見[遷移對應表](tests/SKILL-MIGRATION.md)與[工具參數](skills/mathtype-for-office/references/mcp-tools.md)。
+
+依安裝章節更新既有 marketplace/plugin，勿重複註冊 MCP；分別核對安裝提交與 1.8.0 版本、四個 skill 的發現、19 個工具的實際握手及新增工具呼叫。獨立 `.skill` 保留完整回退引用；使用專項自動路由建議安裝完整插件。機器檢查、實際讀圖審閱與未覆蓋項目分別記錄，見[本輪驗收](tests/MIGRATION-QUALIFICATION.md)。
