@@ -13,6 +13,8 @@
     },
     {
       "application": "visio",
+      "mtef_repair_qualified": true,
+      "mtef_repair_evidence": "tests/OFFICE-TASKS-QUALIFICATION.md",
       "mathtype_version": "7.8.2.441",
       "office_build": "16.0.20527.20150",
       "process_bits": 64,

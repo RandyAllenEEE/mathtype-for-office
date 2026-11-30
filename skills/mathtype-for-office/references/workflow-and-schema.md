@@ -17,7 +17,7 @@ The bridge performs a deterministic transaction:
 2. Require every marker to occur exactly once.
 3. Replace equation markers with TeX delimited for MathType Toggle TeX.
 4. Require exactly one new `Equation.DSMT4` object per equation. When the paragraph has exact line spacing lower than the new object, switch it to at-least spacing with the same value and stop it snapping to the document line grid, which exact spacing ignored. A table row with an exact height that receives an equation becomes an at-least row of the same height, which looks the same while its content fits (`exact_line_spacing`).
-5. For numbered displays, call MathType's native number command and normalize its native fields to `(n)`.
+5. For numbered displays, resolve template/explicit numbering rules, set the native document format and call MathType's number command.
 6. Replace reference markers through MathType's `MTReference` and `MTPlaceRef` workflow.
 7. Update Word fields.
 8. Save to a temporary sibling file, reopen it read-only, and validate it.
@@ -67,6 +67,7 @@ A partial manifest (`partial_manifest: true`) covers only part of the document: 
 Rules:
 
 - `schema_version` must equal `1`.
+- Optional `word_options` controls native numbering, confirmed boundaries and paragraph/number styles; see [numbering-and-references.md](numbering-and-references.md). Internal formula restyling is outside version 1.7.0.
 - `equations` is required. `references` may be empty or omitted.
 - `numbered` defaults to `false` when omitted.
 - Optional top-level `exact_line_spacing`: `"at_least"` (default) or `"keep"`. With `"keep"`, an equation taller than its paragraph's exact line spacing or its table row's exact height stays clipped and validation reports a warning.
@@ -182,6 +183,6 @@ A successful render response reports paths and counts, the numbers and reference
 - Native number count equal to the existing numbers plus the numbered equation count.
 - Native reference count equal to the existing references plus the manifest reference count.
 - No manifest equation whose object holds untranslated TeX (red text) or an unmapped symbol (a diamond).
-- Sequential equation values beginning at 1.
+- Saved counter values consistent with native increments, confirmed start/reset boundaries and the selected numbering format.
 - No unresolved markers or placeholders.
 - No Word OMath objects under strict MathType output.

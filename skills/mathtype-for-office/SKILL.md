@@ -1,10 +1,10 @@
 ---
 name: mathtype-for-office
-description: 在 Word DOCX、PowerPoint PPTX 和 Visio VSDX 中创建、替换或核验可编辑的 MathType 7 原生公式，处理 Word 公式编号和动态交叉引用。适用于指定 MathType、Equation.DSMT4 或需要修复既有 MathType 域的任务。
+description: 在 Word DOCX、PowerPoint PPTX 和 Visio VSDX 中创建、替换或核验可编辑的 MathType 7 原生公式，定点修复 Visio 已有错乱公式，处理 Word 原生右编号、段落样式和动态交叉引用。适用于指定 MathType、Equation.DSMT4 或需要修复既有 MathType 域的任务。
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.6.0
+  version: 1.7.0
 ---
 
 # MathType for Office
@@ -20,7 +20,9 @@ Word 任务先用 `probe_mathtype_word`，PPT 任务先用 `probe_mathtype_power
 | 在 Word 里把某个公式改成可编辑对象 | 先用 `probe_mathtype_word`。已有唯一标记时直接准备清单。普通文本先 `scan_mathtype_candidates` 定位，再 `mark_mathtype_document` 在副本标记目标文字。只处理用户指定的式子及其指定引用。 |
 | 核对原有公式、修复移动公式后失效的编号 | 只核验时用 `validate_mathtype_word_document`。刷新域时给 `update_mathtype_word_fields` 明确的副本输出路径，再逐条核对正文显示号与目标书签，尤其是引用位于公式之前的情况。 |
 | 将论文中的公式放入组会 PPT | 先核原页的式号、上下标和字体含义，例如区分正序上标与加号。准备内容等价的 TeX 与 Presentation MathML，调用 `probe_mathtype_powerpoint` 后按下方 PPT 流程操作。桥接程序按**整页宽度**居中。必须保持双栏栏内位置的版面，应在编辑前说明这个限制。 |
-| 按原稿编号引用来源 | 论文原式号用于溯源，新增的 Word 动态编号由当前文档决定。若原稿要求保留章号或特定编号格式，先在副本验证能否满足。默认编号样式是 `(1)`、`(2)`。 |
+| 修复 Visio 中已错乱的公式 | 先读 [Visio 定点修复](references/visio-repair.md)，用本地命令扫描并定位用户指定的对象，再修复、预览和实际审图。保留位置、尺寸、分组与连接关系。 |
+| 编排 Word 原生右编号及样式 | 先读 [编号与引用](references/numbering-and-references.md)，检查模板规则；有歧义时确认章节边界，再准备 `word_options`。 |
+| 按原稿编号引用来源 | 论文原式号用于溯源，新增的 Word 动态编号由当前文档决定。优先沿用模板中一致的原生编号规则，歧义时确认；新文档默认 `(1)`、`(2)`。 |
 
 局部公式替换保留周围文字、母版和图表。新撰写或明确要求润色时，再用学术排版指南完善公式引出语、定义和单位。定页模板还要复核编号宏插入的空段、分页和右侧式号位置。
 
@@ -29,8 +31,8 @@ Word 任务先用 `probe_mathtype_word`，PPT 任务先用 `probe_mathtype_power
 - Word equations are `Equation.DSMT4` inline OLE objects created by MathType Toggle TeX.
 - Numbered displays use MathType `MACROBUTTON MTPlaceRef` and `SEQ MTEqn` fields.
 - References use `MTCommand_InsertEqnRef`, its `MTReference` placeholder, and the target number's `MTPlaceRef` action. A resolved reference is a `GOTOBUTTON` containing a nested `REF` to a `ZEqnNum...` bookmark.
-- The default number format is simple Arabic equation number only: `(1)`, `(2)`, `(3)`, with chapter and section components disabled.
-- Apply numbering to new numbers and the whole processed document. Update fields after edits.
+- Resolve numbering from explicit task settings, then consistent native template rules; new documents default to `(1)`, `(2)`, `(3)`. Confirm ambiguous chapter boundaries.
+- Scope styles to newly created equations by default. Use `word_options.apply_to: "document"` only for an explicit document-wide numbering/paragraph request. Formula-internal styling is preserved.
 - Never substitute Word numbered lists, captions, `SEQ Equation`, OMath, Unicode-only text, images, or manually typed numbers. Use those only as an explicitly accepted, clearly labeled fallback when MathType is unavailable.
 - PowerPoint equations are centered, floating `Equation.DSMT4` OLE objects. PowerPoint has no MathType-native equivalent of Word's equation-number/reference fields, so do not imitate them with typed numbers or links.
 - Keep newly inserted equations at their native MathType size. Use `height_points` only in PowerPoint manifests when the user requests a specific size.
@@ -132,21 +134,11 @@ Without Python, `-Action render` on the bridge renders in one Word session; use 
 
 ## Numbering and reference policy
 
-The bundled default mirrors the requested Format Equation Numbers configuration:
+Read [numbering-and-references.md](references/numbering-and-references.md) for template inspection, confirmed chapter boundaries, the optional `word_options`, native commands and saved-field checks. Existing chapter/section numbering is supported. Number/paragraph styling is distinct from formula-internal fonts and sizes; this version preserves internal styling.
 
-- Simple Format.
-- Chapter Number off.
-- Section Number off.
-- Equation Number on, Arabic `1,2,3,...`.
-- Enclosure on, parentheses.
-- Separator off.
-- New equation numbers and Whole document.
-- Update equation numbers automatically on.
-- Warn when inserting first equation number on.
-- Warn when inserting equation references off.
-- Use format as default for new documents on within this agent workflow.
+## Local tasks supplied with the skill
 
-The bridge temporarily suppresses blocking dialogs during headless automation, restores the user's warning preferences afterward, and normalizes MathType's native field structure to `(n)`. Read [numbering-and-references.md](references/numbering-and-references.md) before diagnosing or manually repairing a field.
+Use `scripts/invoke-office-task.ps1` from this skill's actual installation for `inspect-word-numbering`, `scan-visio` and `repair-visio`. The wrapper finds the packaged Python/PowerShell runtime relative to the installed skill; it does not require a source checkout. Read the matching reference for inputs and JSON results. These tasks share execution protection with MCP and add no MCP tools. Keep the existing render/update/validate/preview/review MCP workflow for those operations.
 
 ## Editing existing documents
 
@@ -177,11 +169,11 @@ Treat any of these as a failed deliverable:
 
 - Missing `Equation.DSMT4` objects.
 - Any Word built-in `OMath` object when the requested equations must all be MathType.
-- A numbered equation without `MACROBUTTON MTPlaceRef`, hidden/current `SEQ MTEqn`, or parentheses.
-- A current `MTSec` or `MTChap` component in a number.
+- A numbered equation without its native `MACROBUTTON MTPlaceRef` and hidden/current `SEQ MTEqn` fields or the requested format.
+- Chapter/section fields or cached values that disagree with the selected native rules.
 - A reference without `GOTOBUTTON`, nested `REF`, or a live `ZEqnNum...` bookmark.
 - An unresolved equation or reference marker in the requested scope, or unresolved markers elsewhere in a final full-manuscript validation.
-- Non-sequential equation values starting from 1.
+- Equation counters that disagree with native increments, confirmed starts or reset points, or reference displays that disagree with target bookmarks.
 - `Error! Reference source not found.`
 - A manifest equation whose MathType object holds untranslated TeX (red text) or an unmapped symbol (a diamond).
 
@@ -198,10 +190,12 @@ Treat any of these as a failed deliverable:
 ## Reference routing
 
 - Manifest design and end-to-end examples: [workflow-and-schema.md](references/workflow-and-schema.md)
-- Native field anatomy and Format Equation Numbers behavior: [numbering-and-references.md](references/numbering-and-references.md)
+- Native right numbering, template checks, chapter rules and paragraph/number styles: [numbering-and-references.md](references/numbering-and-references.md)
 - Academic placement, consistent symbol typography, definitions, units, and TeX/MathML guidance: [academic-equation-style.md](references/academic-equation-style.md)
 - Terminal selection plus Claude Code, Claude Desktop, Codex, and ChatGPT Desktop setup: [installation-matrix.md](references/installation-matrix.md)
 - Errors, recovery, and fallback boundary: [troubleshooting.md](references/troubleshooting.md)
 - MathType ribbon capability matrix and guarded interactive commands: [advanced-ribbon-operations.md](references/advanced-ribbon-operations.md)
 - PowerPoint manifest, floating-object workflow, and validation: [powerpoint-workflow.md](references/powerpoint-workflow.md)
 - Every final Office deliverable, automatic image checks and actual review recording: [visual-verification.md](references/visual-verification.md)
+
+- Existing Visio scrambled-equation repair, selection and native cache rebuilding: [visio-repair.md](references/visio-repair.md)

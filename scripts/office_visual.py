@@ -32,6 +32,14 @@ def native_bindings(document: Path) -> dict[str, set[str]]:
     local = lambda node: node.tag.rsplit("}", 1)[-1]
     with zipfile.ZipFile(document) as package:
         names = set(package.namelist())
+        visio_pages = {}
+        if "visio/pages/pages.xml" in names:
+            page_rels = {r.get("Id"): posixpath.normpath(posixpath.join("visio/pages", r.get("Target", "")))
+                         for r in ET.fromstring(package.read("visio/pages/_rels/pages.xml.rels"))}
+            for page in ET.fromstring(package.read("visio/pages/pages.xml")):
+                rel = next((e for e in page if local(e) == "Rel"), None)
+                if rel is not None:
+                    visio_pages[page_rels.get(rel.get(RELATIONSHIP_ID))] = page.get("ID")
         parts = [name for name in names if re.fullmatch(r"(?:word/(?:document|header\d+|footer\d+)|ppt/slides/slide\d+|visio/pages/page\d+)\.xml", name)]
         for part in parts:
             rel_path = posixpath.join(posixpath.dirname(part), "_rels", posixpath.basename(part) + ".rels")
@@ -59,6 +67,14 @@ def native_bindings(document: Path) -> dict[str, set[str]]:
                     shape = parents.get(node)
                     label = shape.get("NameU", "") if shape is not None else ""
                     relationship = next((child.get(RELATIONSHIP_ID) for child in node if local(child) == "Rel"), None)
+                    path, current = [], shape
+                    while current is not None:
+                        if local(current) == "Shape": path.append(current.get("ID"))
+                        current = parents.get(current)
+                    entry = relationships.get(relationship)
+                    if entry and part in visio_pages:
+                        locator = "visio_" + visio_pages[part] + "_" + "_".join(reversed(path))
+                        bindings.setdefault(locator, set()).add(entry)
                 match = re.fullmatch(r"(?:MathType equation: |MathType_)([A-Za-z0-9_.-]+)", label)
                 entry = relationships.get(relationship)
                 if match and entry:
@@ -253,7 +269,11 @@ def preview(document_path: str, review_dir: str, bridge: Callable, manifest_path
                 path = directory / f"pdf-page-{index + 1}.png"
                 page.get_pixmap(dpi=180, alpha=False).save(path)
                 pages.append({"page": index + 1, "path": str(path), "dpi": 180, "export_kind": "print_page"})
-    expected = {item["id"] for item in manifest.get("equations", [])} if manifest else None
+    repair_targets = manifest.get("targets") if manifest else None
+    if repair_targets:
+        for item in export["equations"]:
+            item["id"] = item.get("locator_id", item["id"])
+    expected = {item["id"] for item in (repair_targets or manifest.get("equations", []))} if manifest else None
     equations = [item for item in export["equations"] if expected is None or item["id"] in expected]
     errors, warnings = [], list(export.get("warnings", []))
     found = {item["id"] for item in equations}
@@ -267,7 +287,7 @@ def preview(document_path: str, review_dir: str, bridge: Callable, manifest_path
     for item in equations:
         # Native PNGs may be transparent; make black formula glyphs legible in all preview viewers.
         _rgb(Path(item["path"])).save(item["path"], dpi=(item.get("dpi", 300), item.get("dpi", 300)))
-        item["expected_tex"] = next((eq["tex"] for eq in manifest.get("equations", []) if eq["id"] == item["id"]), None) if manifest else None
+        item["expected_tex"] = next((eq.get("tex") for eq in manifest.get("equations", []) if eq["id"] == item["id"]), None) if manifest else None
         item["image_check"] = inspect_image(Path(item["path"]), item["width_points"], item["height_points"])
         if not item["image_check"]["ok"]:
             errors.append(f"{item['id']}: {item['image_check']['error']}")
@@ -288,6 +308,9 @@ def preview(document_path: str, review_dir: str, bridge: Callable, manifest_path
             item["comparison"] = {"status": "not_available", "reason": "No matching pre-save reference image."}
     requested_tex = {item["tex"].strip() for item in manifest.get("equations", [])} if manifest else None
     for record in export.get("native_records", []):
+        if record.get("parse_error"):
+            warnings.append(record["entry"] + ": unreadable native data outside the successfully matched targets.")
+            continue
         if record.get("untranslated") or record.get("replacement_characters"):
             message = f"{record['entry']}: untranslated TeX or replacement symbols in native data."
             (errors if requested_tex is None or record.get("tex", "").strip() in requested_tex else warnings).append(message)
@@ -295,12 +318,18 @@ def preview(document_path: str, review_dir: str, bridge: Callable, manifest_path
         errors.extend(bind_native_evidence(document, equations, export.get("native_records", []), strict=bool(render_report_path)))
     except (zipfile.BadZipFile, ET.ParseError) as exc:
         errors.append("Cannot associate saved native equation parts: " + str(exc))
+    if repair_targets:
+        expected_hashes = {i["id"]: i["native_sha256"] for i in repair_targets}
+        for item in equations:
+            if item.get("native_sha256") != expected_hashes[item["id"]]:
+                errors.append(item["id"] + ": repaired native payload differs from the selected source.")
     report = {"schema": SCHEMA, "created_at": datetime.now(timezone.utc).isoformat(), "ok": not errors,
               "source_path": str(document), "source_sha256": digest, "backend_used": backend,
               "manifest_path": str(Path(manifest_path).resolve()) if manifest_path else None,
               "manifest_sha256": sha256(Path(manifest_path)) if manifest_path else None,
               "environment": {key: export.get(key) for key in ("application", "office_version", "office_build", "mathtype_version")},
               "capture_kind": "native_host_export", "screen_capture_checked": False,
+              "scope": "selected_equations" if repair_targets else "manifest_or_document",
               "pages": pages, "drawing_views": drawing_views, "equations": equations, "native_records": export.get("native_records", []),
               "coverage": {"expected_equations": sorted(expected) if expected is not None else sorted(found), "missing_ids": missing},
               "errors": errors, "warnings": warnings, "visual_review": {"status": "pending"},

@@ -21,6 +21,7 @@ public sealed class MathTypeNativeApi : IDisposable
     private Disconnect disconnect;
     private SetEquation setEquation;
     private CloseEquation closeEquation;
+    private SetEquation setEquationBytes;
     public string LibraryPath { get; private set; }
 
     public MathTypeNativeApi(string path)
@@ -32,6 +33,7 @@ public sealed class MathTypeNativeApi : IDisposable
         {
             disconnect = Export<Disconnect>("MTAPIDisconnect");
             setEquation = Export<SetEquation>("MTSetEqnFromLangStr");
+            setEquationBytes = Export<SetEquation>("MTSetEqnFromLangBytes");
             closeEquation = Export<CloseEquation>("MTCloseOleObject");
             int result = Export<Connect>("MTAPIConnect")(0, 15);
             if (result != 0) throw new InvalidOperationException("MTAPIConnect returned " + result);
@@ -53,6 +55,15 @@ public sealed class MathTypeNativeApi : IDisposable
         IntPtr text = Marshal.StringToHGlobalUni(tex);
         try { return setEquation(dispatch, 1, text, tex.Length); }
         finally { Marshal.FreeHGlobal(text); Marshal.Release(dispatch); }
+    }
+
+    public int WriteMtef(object equation, byte[] data)
+    {
+        if (data == null || data.Length < 6 || data[0] != 5) throw new ArgumentException("Expected MTEF 5 bytes.");
+        IntPtr dispatch = Marshal.GetIDispatchForObject(equation);
+        IntPtr buffer = Marshal.AllocHGlobal(data.Length);
+        try { Marshal.Copy(data, 0, buffer, data.Length); return setEquationBytes(dispatch, 3, buffer, data.Length); }
+        finally { Marshal.FreeHGlobal(buffer); Marshal.Release(dispatch); }
     }
 
     public int Save(object equation)

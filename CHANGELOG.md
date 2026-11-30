@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+## [1.7.0] - 2026-11-30
+
+- Add skill-facing local commands for Word numbering inspection and selected Visio repair; retain the existing 16 MCP tools. CLI and MCP share PowerShell discovery, timeout protection and owned-process cleanup.
+- Rebuild selected Visio equations from MTEF without TeX annotations or old-object activation. Replace both native OLE and related EMF cache resources while preserving shape identity, geometry, grouping, connections and unselected objects.
+- Preserve consistent Word template numbering, support explicit native chapter/section formats and idempotent boundaries across batches, and synchronize the saved native number format. Support paragraph/number styles with explicit scope; formula-internal restyling is outside this release.
+- Inspect saved complex and simple fields and cached reference values rather than treating empty outer macrobutton results as empty numbers. Keep native target bookmark identities during explicit reformatting.
+- Add nested Visio preview mapping and selected-formula review evidence. Machine checks and actual image review remain separate. Real scrambled files are not covered until supplied; injected cache faults do not establish that Visio's underlying defect is fixed.
+- Update the skill with installed-script entrypoints, native execution paths, confirmation rules and acceptance examples.
+
 ## [1.6.0] - 2026-11-30
 
 - Add independently qualified native PowerPoint/Visio OLE backends and `backend: auto | native | word_bridge`. Direct creation uses the desktop MathType API with standard COM marshaling, without Word, clipboard transfer or editor verbs. Fallback reasons are explicit; writing/validation failures never silently switch backends.

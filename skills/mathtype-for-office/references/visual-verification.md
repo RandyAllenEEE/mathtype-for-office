@@ -17,9 +17,16 @@ Use this workflow after the final render or a later document change. It preserve
 - Physical scale: PowerPoint shape-export scale arguments are points at a 96-DPI baseline, whereas slide-export arguments are pixels. EMF conversion uses the `.01 mm` physical frame, retaining blank borders. Never fit each image to its ink or resize its axes independently.
 - Native hashes: `native_sha256` covers every MTEF payload byte. `native_stream_sha256` also covers the 28-byte OLE wrapper, whose reserved fields can change on save. A payload change is a failure even if the stored TeX annotation still matches.
 - Formula identity: package relationships bind the formula label to its actual saved OLE part and MTEF hash. A render-backed preview fails on a missing/ambiguous association or a native TeX mismatch, including formulas that share identical TeX.
+- Grouped Visio identity uses `visio_<page ID>_<ancestor ShapeID>_..._<ShapeID>`. Page IDs are not page indexes. The repair report scopes acceptance to explicitly selected formula IDs; other existing exceptions are listed separately.
 - MathML structural equivalences are limited to `math`/`mrow`/`mstyle` wrappers, presentation `semantics` with annotations removed, identifier token segmentation, whitespace/`mspace`, inferred rows and explicit `mfenced` expansion. Fraction/script/root/matrix templates and argument boundaries remain distinct. Font/style appearance still requires image inspection.
 - The report binds formula IDs, file/manifest/image SHA-256 hashes, host versions, selected backend and actual export coverage. It is a native-host export, not a desktop screen capture. Screen-only rendering problems remain outside this check.
 
 ## Development-only compatibility tests
 
 Run cross-application copying and cold-start qualification on disposable test files during development or release verification. Ordinary renders do not copy the user's Visio formulas into temporary Word/PowerPoint documents. Qualified environments are listed in `config/native-backends.json`; changing Office/MathType versions requires fresh qualification. Avoid assuming arbitrary later in-place Visio edits are safe: WIRIS documents a Visio OLE defect, and this plugin cannot repair Microsoft's implementation.
+
+## Selected Visio repair
+
+`repair-visio` already prepares `before/review.json`, fresh-reference images and `after/review.json` under its reported diagnostics directory. Inspect the original faulty display, the freshly regenerated reference, and the reopened result, plus the page and drawing view. The original is evidence of the fault, not an expected image. A selected-target failure prevents output publication.
+
+Record the verdict against `preview.report_path` (the after report), its output-file hash and selected IDs with the existing review tool. Do not repeat preview just to obtain an equivalent report. Preserve the diagnostics until review completes. Missing TeX annotations do not prevent native-hash repair verification; confirm content from the native data and images instead of inventing TeX.

@@ -1,7 +1,7 @@
 {
   "name": "mathtype-for-office",
-  "version": "1.6.0",
-  "description": "Create and validate editable MathType equations in Word, PowerPoint, and Visio.",
+  "version": "1.7.0",
+  "description": "Create editable Office MathType equations, repair selected Visio formulas, and manage native Word numbering, references and paragraph styles.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"
   },
@@ -10,6 +10,7 @@
     "mathtype",
     "microsoft-word",
     "microsoft-powerpoint",
+    "microsoft-visio",
     "equations",
     "academic-writing",
     "mcp",

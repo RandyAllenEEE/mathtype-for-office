@@ -1,7 +1,7 @@
 {
   "name": "mathtype-for-office",
-  "version": "1.6.0",
-  "description": "Create and validate editable MathType equations in Word, PowerPoint, and Visio.",
+  "version": "1.7.0",
+  "description": "Create editable Office MathType equations, repair selected Visio formulas, and manage native Word numbering, references and paragraph styles.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"
   },
@@ -10,6 +10,7 @@
     "mathtype",
     "microsoft-word",
     "microsoft-powerpoint",
+    "microsoft-visio",
     "equations",
     "academic-writing",
     "mcp",
@@ -21,8 +22,8 @@
   "mcpServers": "./.codex-mcp.json",
   "interface": {
     "displayName": "MathType for Office",
-    "shortDescription": "制作和核验 Word、PowerPoint、Visio 可编辑公式",
-    "longDescription": "保留 Word 原生编号与交叉引用，支持 PowerPoint 和 Visio 中的原生 MathType Equation.DSMT4 对象。",
+    "shortDescription": "修复 Visio 公式，编排 Word 原生编号及 Office 公式",
+    "longDescription": "定点修复 Visio 已有错乱公式并保持位置尺寸，支持 Word 原生右编号、章节边界、段落样式与动态引用，以及 Office 原生 MathType 对象和视觉验收。",
     "developerName": "Jia-Ming Zhou (Felimet)",
     "category": "Productivity",
     "capabilities": [
@@ -31,8 +32,8 @@
     ],
     "defaultPrompt": [
       "用 $mathtype-for-office 把指定的 Word 公式变为可编辑对象。",
-      "核验 Word 中移动过的公式编号和交叉引用。",
-      "把指定 Visio 图中的公式标记换为可编辑的 MathType 对象，并核验保存后的文件。"
+      "按确认的章节规则编排 Word 原生右编号、段落样式及动态引用。",
+      "修复指定 Visio 错乱公式并保持位置尺寸，审阅保存后的图片。"
     ],
     "brandColor": "#0078D4",
     "websiteURL": "https://github.com/RandyAllenEEE/mathtype-for-office",

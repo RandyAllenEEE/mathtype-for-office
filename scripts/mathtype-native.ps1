@@ -24,15 +24,20 @@ function Get-MathTypeNativeCapability {
         if ($null -ne $configuration) { $build = [string]$configuration.VersionToReport }
     }
     $qualified = $false
+    $repairQualified = $false
     $profiles = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../config/native-backends.json') -Raw | ConvertFrom-Json
     foreach ($profile in $profiles.qualified_environments) {
         if ($profile.application -eq $Application -and $profile.mathtype_version -eq $version -and
             $profile.office_build -eq $build -and $profile.process_bits -eq $bits -and
-            $profile.qualified -is [bool] -and $profile.qualified -and $profile.library_sha256 -eq $libraryHash) { $qualified = $true }
+            $profile.qualified -is [bool] -and $profile.qualified -and $profile.library_sha256 -eq $libraryHash) {
+            $qualified = $true
+            if ($profile.PSObject.Properties['mtef_repair_qualified'] -and $profile.mtef_repair_qualified -eq $true) { $repairQualified = $true }
+        }
     }
     return [ordered]@{
         application=$Application; mathtype_version=$version; office_build=$build; process_bits=$bits
         dll_path=$dll; library_sha256=$libraryHash; api_library_available=$available; qualified=($qualified -and $available)
+        mtef_repair_qualified=($qualified -and $available -and $repairQualified)
         reason=$(if (-not $available) { 'The matching MathType API library is missing.' }
                  elseif (-not $qualified) { 'This host/MathType/Office build has not passed silent native creation and three cold-reopen visual checks.' }
                  else { $null })

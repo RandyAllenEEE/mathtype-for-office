@@ -73,7 +73,8 @@ function Get-OfficeNativeRecords {
             $stream=$entry.Open();$buffer=[IO.MemoryStream]::new()
             try {
                 $stream.CopyTo($buffer)
-                $data=[MathTypeOleData]::InspectEmbeddedEquation($buffer.ToArray())
+                try {$data=[MathTypeOleData]::InspectEmbeddedEquation($buffer.ToArray())}
+                catch {$records.Add(@{entry=$entry.FullName;parse_error=$_.Exception.Message});continue}
                 if ($null -ne $data) {
                     $records.Add([ordered]@{entry=$entry.FullName;tex=$data.Tex;native_sha256=$data.NativeSha256;native_stream_sha256=$data.NativeStreamSha256
                         untranslated=$data.Untranslated;replacement_characters=$data.ReplacementCharacters})
@@ -82,6 +83,28 @@ function Get-OfficeNativeRecords {
         }
     } finally {$zip.Dispose()}
     return ,@($records)
+}
+
+function Add-VisioPreviewShapes($Shapes,$Result,[string]$Directory,[int]$PageIndex,[int]$PageId,[int[]]$Ancestors=@()) {
+    foreach($shape in $Shapes) {
+        try {
+            $shapePath=@($Ancestors)+@([int]$shape.ID)
+            if ($shape.Type -eq 2) {
+                Add-VisioPreviewShapes $shape.Shapes $Result $Directory $PageIndex $PageId $shapePath
+                continue
+            }
+            if (-not (Test-VisioMathType $shape)) {continue}
+            $locator="visio_$PageId`_"+($shapePath -join '_')
+            $id=Get-PreviewEquationId $shape $locator
+            $path=Join-Path $Directory ($locator+'.png')
+            Export-MathTypeEquationImage 'visio' $shape $path
+            $native=[MathTypeOleData]::InspectEmbeddedEquation([byte[]]$shape.ForeignData)
+            $Result.equations+=@{id=$id;locator_id=$locator;shape_path=$shapePath;page_id=$PageId;path=$path;page=$PageIndex
+                width_points=[double]$shape.CellsU('Width').ResultIU*72;height_points=[double]$shape.CellsU('Height').ResultIU*72
+                dpi=300;native_sha256=$native.NativeSha256;tex=$native.Tex;embedded=$true}
+        } catch {$Result.warnings+="Could not export Visio shape $($shape.ID): $($_.Exception.Message)"}
+        finally {Release-ComObject $shape}
+    }
 }
 
 function Invoke-OfficePreview {
@@ -152,17 +175,7 @@ function Invoke-OfficePreview {
                     $page.Export($emf)
                     Convert-MathTypeMetafile -Bytes ([IO.File]::ReadAllBytes($emf)) -Destination $pagePath -Dpi 180
                     $result.pages+=@{page=$index;path=$pagePath;dpi=180}
-                    foreach ($shape in $page.Shapes) {
-                        try {
-                            if (-not (Test-VisioMathType $shape)) {continue}
-                            $id=Get-PreviewEquationId $shape "visio_$index`_$($shape.Id)"
-                            $path=Join-Path $directory "equation-$index-$($shape.Id).png"
-                            Export-MathTypeEquationImage 'visio' $shape $path
-                            $native=[MathTypeOleData]::InspectEmbeddedEquation([byte[]]$shape.ForeignData)
-                            $result.equations+=@{id=$id;path=$path;page=$index;width_points=[double]$shape.CellsU('Width').ResultIU*72
-                                height_points=[double]$shape.CellsU('Height').ResultIU*72;dpi=300;native_sha256=$native.NativeSha256;tex=$native.Tex;embedded=$true}
-                        } finally {Release-ComObject $shape}
-                    }
+                    Add-VisioPreviewShapes $page.Shapes $result $directory $index ([int]$page.ID)
                 } finally {Release-ComObject $page}
             }
             try {

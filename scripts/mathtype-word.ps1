@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'preview', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup')]
+    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'preview', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup')]
     [string]$Action,
 
     [string]$InputPath,
@@ -179,6 +179,15 @@ public static class MathTypeOleData {
     public static MathTypeEquationData InspectEmbeddedEquation(byte[] file) {
         byte[] native = ReadCompoundStream(file, "Equation Native");
         return InspectEquationNative(native);
+    }
+
+    public static byte[] ExtractMtef(byte[] file) {
+        byte[] native = ReadCompoundStream(file, "Equation Native");
+        if (InspectEquationNative(native) == null) throw new FormatException("No valid MathType native data.");
+        int count = checked((int)BitConverter.ToUInt32(native, 8));
+        byte[] result = new byte[count];
+        Buffer.BlockCopy(native, 28, result, 0, count);
+        return result;
     }
 
     public static MathTypeEquationData InspectEquationNative(byte[] native) {
@@ -829,7 +838,7 @@ function Read-Manifest {
     $manifest = Get-Content -Raw -LiteralPath $resolved | ConvertFrom-Json -NoEnumerate
     if ($manifest -isnot [System.Management.Automation.PSCustomObject]) { throw 'Manifest must be a JSON object.' }
     Add-MissingProperties -InputObject $manifest -Defaults @{
-        schema_version = $null; equations = $null; references = $null; exact_line_spacing = 'at_least'; external_targets = @()
+        schema_version = $null; equations = $null; references = $null; exact_line_spacing = 'at_least'; external_targets = @(); word_options = $null
     }
     if ($manifest.schema_version -ne 1) { throw 'Manifest schema_version must be 1.' }
     if ($manifest.equations -isnot [array]) { throw 'Manifest must contain an equations array.' }
@@ -849,6 +858,7 @@ function Read-Manifest {
 
 function Assert-Manifest {
     param([Parameter(Mandatory)]$Manifest)
+    $null=Read-WordOptions $Manifest
     $ids = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     # Invoke-Render keys number fields in a case-insensitive hashtable: "E1" and "e1" would share one field.
     $foldedIds = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -886,6 +896,12 @@ function Assert-Manifest {
         if ($external.Contains($reference.target)) { continue }
         $target = @($Manifest.equations | Where-Object id -eq $reference.target)[0]
         if (-not [bool]$target.numbered) { throw "Reference target is not numbered: $($reference.target)" }
+    }
+    if($Action -eq 'check-manifest') {
+        foreach($boundary in (Read-WordOptions $Manifest).boundaries) {
+            $target=@($Manifest.equations | Where-Object id -eq $boundary.before_equation)
+            if($target.Count -ne 1 -or -not $target[0].numbered){throw "Numbering boundary must name a numbered equation in the full manifest: $($boundary.before_equation)"}
+        }
     }
 }
 
@@ -1245,6 +1261,9 @@ function Convert-Equation {
     param([Parameter(Mandatory)]$Equation, [switch]$RepairExactHeights, [switch]$AnchorNumber)
     Write-Log -Level INFO -Message "Converting equation '$($Equation.id)' as $($Equation.layout), numbered=$([bool]$Equation.numbered)."
     $markerRange = Find-UniqueMarkerRange -Marker ([string]$Equation.marker)
+    Add-WordNumberBoundary $Equation $markerRange
+    Release-ComObject $markerRange
+    $markerRange = Find-UniqueMarkerRange -Marker ([string]$Equation.marker)
     $position = $markerRange.Start
     $delimited = if ([string]$Equation.layout -eq 'inline') {
         '$' + [string]$Equation.tex + '$'
@@ -1264,6 +1283,7 @@ function Convert-Equation {
     }
     $shape = Get-MathTypeShapeNear -Position $position
     $shape.AlternativeText = "MathType equation: $($Equation.id)"
+    if ($Equation.layout -eq 'display') {Set-WordDisplayStyle $shape}
     Release-ComObject $markerRange
     if ($RepairExactHeights) {
         Repair-ClippedLineSpacing -Shape $shape -EquationId ([string]$Equation.id)
@@ -1282,8 +1302,8 @@ function Convert-Equation {
         $null = $script:Word.Run('MTCommand_InsertEqnNum')
         Write-Log -Level INFO -Message "Equation-number insertion returned for '$($Equation.id)'."
         $numberField = Find-NearestNumberField -Position $insertPosition
-        Normalize-SimpleNumberField -NumberField $numberField
-        Write-Log -Level INFO -Message "Normalized native number for '$($Equation.id)' to simple parenthesized format."
+        Set-WordNumberFont $numberField
+        Write-Log -Level INFO -Message "Created native number using $script:WordLayoutFormat."
         Release-ComObject $paragraph
         if ($AnchorNumber) {
             $paragraph = $shape.Range.Paragraphs.Item(1)
@@ -1332,7 +1352,7 @@ function Save-DocumentAtomically {
             Start-Word -ReadOnly -DocumentPath $temporary
             if ($Markers) { $validation = Get-MarkerReport -Markers $Markers }
             else {
-                $script:Document.Fields.Update() | Out-Null
+                Update-WordNativeFields
                 $validation = Get-ValidationReport -DocumentPath $Destination -Manifest $Manifest
             }
         }
@@ -1862,6 +1882,7 @@ function Invoke-CheckManifest {
         manifest = [ordered]@{
             schema_version = 1
             exact_line_spacing = [string]$manifest.exact_line_spacing
+            word_options = (Read-WordOptions $manifest)
             equations = $equations
             references = $references
         }
@@ -2185,6 +2206,7 @@ function Invoke-Render {
     try {
         Start-Word -DocumentPath $input
         Write-Log -Level INFO -Message "Opened input DOCX: $input"
+        Initialize-WordLayout $manifest
         $existing = Get-NativeFieldCounts
         $script:BaselineNumberFields = if ($ExistingNumberFields -ge 0) { $ExistingNumberFields } else { $existing.numbers }
         $script:BaselineReferences = if ($ExistingReferences -ge 0) { $ExistingReferences } else { $existing.references }
@@ -2205,7 +2227,7 @@ function Invoke-Render {
         }
         # The last session leaves no helper bookmarks in the user's document.
         if (-not $AnchorNumbers) { Remove-Anchors }
-        $script:Document.Fields.Update() | Out-Null
+        Update-WordNativeFields
         $validation = Save-DocumentAtomically -Destination $output -Manifest $validationManifest
     }
     finally {
@@ -2222,7 +2244,7 @@ function Invoke-Render {
         references = @($manifest.references).Count
         existing_number_fields = $script:BaselineNumberFields
         existing_references = $script:BaselineReferences
-        number_format = '(1), (2), (3), ...'
+        number_format = $script:WordLayoutFormat
         reference_mechanism = 'MathType-native GOTOBUTTON/REF fields'
         backend_used = 'word_toggle_tex'
         source_sha256 = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -2366,10 +2388,7 @@ function Get-ValidationReport {
         if ($code -match '^\s*MACROBUTTON\s+MTPlaceRef\b') {
             $numberFields += $code
             if ($code -notmatch 'SEQ\s+MTEqn\s+\\h') { $errors.Add("Number field $index lacks hidden MTEqn sequence increment.") }
-            if ($code -notmatch 'SEQ\s+MTEqn\s+\\c') { $errors.Add("Number field $index lacks current MTEqn sequence display.") }
-            if ($code -match 'SEQ\s+(MTSec|MTChap)\s+\\c') { $errors.Add("Number field $index contains chapter or section display.") }
-            if ($code -notmatch '\(' -or $code -notmatch '\)') { $errors.Add("Number field $index is not enclosed in parentheses.") }
-            if ($code -match '\([.:-]') { $errors.Add("Number field $index contains a residual separator after the opening parenthesis.") }
+            if ($code -notmatch 'SEQ\s+MTEqn\b[^\x13\x15]*\\c\b') { $errors.Add("Number field $index lacks current MTEqn sequence display.") }
             $numberParagraph = $field.Code.Paragraphs.Item(1)
             $tabCount = ([regex]::Matches($numberParagraph.Range.Text, "`t")).Count
             if ($tabCount -lt 2) { $errors.Add("Numbered display containing field $index lacks the right-alignment tab before the equation number.") }
@@ -2396,12 +2415,7 @@ function Get-ValidationReport {
         Release-ComObject $field
     }
 
-    for ($position = 0; $position -lt $numberValues.Count; $position++) {
-        if ($numberValues[$position] -ne ($position + 1)) {
-            $errors.Add("Equation numbers are not sequential from 1: $($numberValues -join ', ').")
-            break
-        }
-    }
+    foreach($issue in (Get-WordNativeFieldIssues)) {$errors.Add($issue)}
     foreach ($bookmarkName in $referenceTargets) {
         if (-not $script:Document.Bookmarks.Exists($bookmarkName)) {
             $errors.Add("Reference target bookmark is missing: $bookmarkName")
@@ -2474,7 +2488,7 @@ function Invoke-Validate {
     $script:BaselineReferences = [Math]::Max(0, $ExistingReferences)
     try {
         Start-Word -ReadOnly -DocumentPath $input
-        $script:Document.Fields.Update() | Out-Null
+        Update-WordNativeFields
         $report = Get-ValidationReport -DocumentPath $input -Manifest $manifest
     }
     finally { Stop-Word }
@@ -2489,7 +2503,13 @@ function Invoke-Update {
     if ($destination -eq $input -and -not $Overwrite) { throw 'Updating in place requires -Overwrite.' }
     try {
         Start-Word -DocumentPath $input
-        $updated = $script:Document.Fields.Update()
+        if ($ManifestPath) {
+            $optionsManifest=Read-Manifest $ManifestPath
+            Assert-Manifest $optionsManifest
+            Initialize-WordLayout $optionsManifest
+        }
+        Update-WordNativeFields
+        $updated = 0
         $validation = Save-DocumentAtomically -Destination $destination -Manifest $null
     }
     finally { Stop-Word }
@@ -2505,17 +2525,21 @@ function Invoke-Cleanup {
 
 . (Join-Path $PSScriptRoot 'mathtype-native.ps1')
 . (Join-Path $PSScriptRoot 'mathtype-preview.ps1')
-$visioAction = $Action -in @('probe-visio', 'render-vsdx', 'validate-vsdx', 'preview')
+$visioAction = $Action -in @('probe-visio', 'render-vsdx', 'validate-vsdx', 'rebuild-vsdx', 'preview')
 if ($visioAction) { . (Join-Path $PSScriptRoot 'mathtype-visio.ps1') }
+. (Join-Path $PSScriptRoot 'mathtype-repair.ps1')
+. (Join-Path $PSScriptRoot 'mathtype-numbering.ps1')
 if ($LoadOnly) { return }
 try {
-    if (@('render', 'render-pptx', 'render-vsdx', 'preview', 'configure-defaults') -contains $Action) { Enter-BridgeLock }
+    if (@('render', 'render-pptx', 'render-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'update', 'preview', 'configure-defaults') -contains $Action) { Enter-BridgeLock }
     switch ($Action) {
         'probe' { Invoke-Probe }
         'probe-pptx' { Invoke-Probe -PowerPointRequired }
         'probe-visio' { Invoke-Probe -VisioRequired }
         'render-vsdx' { Invoke-Visio }
         'validate-vsdx' { Invoke-Visio -ValidateOnly }
+        'rebuild-vsdx' { Invoke-RebuildVisioNative }
+        'inspect-word-numbering' { Invoke-InspectWordNumbering }
         'preview' { Invoke-OfficePreview }
         'configure-defaults' { Invoke-ConfigureDefaults }
         'check-manifest' { Invoke-CheckManifest }
@@ -2531,7 +2555,7 @@ try {
 }
 catch {
     Write-Log -Level ERROR -Message $_.Exception.ToString()
-    Write-JsonResult ([ordered]@{ ok = $false; action = $Action; error = $_.Exception.Message })
+    Write-JsonResult ([ordered]@{ ok = $false; action = $Action; status=$(if($_.Exception.Message -like 'needs_confirmation:*'){'needs_confirmation'}else{'failed'}); error = $_.Exception.Message })
     exit 1
 }
 finally {

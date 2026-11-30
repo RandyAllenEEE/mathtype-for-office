@@ -9,3 +9,7 @@ Use Windows desktop Visio and MathType 7. `backend: "auto"` prefers qualified di
 5. Complete [visual verification](visual-verification.md), inspecting every output foreground page and requested formula crop and recording the hash-bound verdict. Visio equations are floating shapes; Word's native numbering/reference fields remain a Word feature.
 
 The native data check and the image check answer different questions. Correct TeX does not establish correct display. The [WIRIS Visio notice](https://docs.wiris.com/en_US/editing-formatting-equations/equations-are-scrambled-in-microsoft-visio) also applies to later user operations; use newly generated objects for replacements and retain native dimensions.
+
+## Existing damaged equations
+
+For an existing scrambled/blank equation, use [the targeted repair workflow](visio-repair.md). It uses local skill commands and preserves existing shape identity and layout. Marker insertion is not the repair path.

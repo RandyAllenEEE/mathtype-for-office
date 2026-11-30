@@ -240,3 +240,17 @@ If you encounter any problems, please open a [GitHub Issue](https://github.com/f
 ## License
 
 [MIT](LICENSE)
+
+## Version 1.7.0: local skill tasks
+
+The MCP tool surface remains unchanged. The skill invokes packaged commands, which share execution protection with MCP:
+
+```powershell
+python scripts/mathtype_office.py inspect-word-numbering --input C:\work\input.docx
+python scripts/mathtype_office.py scan-visio --input C:\work\input.vsdx --output C:\work\scan.json
+python scripts/mathtype_office.py repair-visio --input C:\work\input.vsdx --output C:\work\repaired.vsdx --manifest C:\work\repair.json
+```
+
+Use absolute paths and a distinct repair output. The installed skill wrapper resolves these scripts without a checkout. See [Visio repair](skills/mathtype-for-office/references/visio-repair.md) for hash-bound selected targets and native OLE/EMF rebuilding, and [native numbering](skills/mathtype-for-office/references/numbering-and-references.md) for template rules, `word_options`, chapter boundaries and styles. This release controls numbering and paragraph styles; it preserves formula-internal styling.
+
+Repair exports the old display, regenerated reference and reopened output. Machine success leaves visual review pending; inspect actual pages/crops and record the result. Unsupported or damaged native data is reported rather than guessed. Real-fault coverage and host-export checks do not imply arbitrary future Visio edits are safe.

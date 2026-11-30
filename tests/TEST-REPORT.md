@@ -1,5 +1,25 @@
 # Test report
 
+## 1.7.0
+
+Date: 2026-11-30. MathType 7.8.2.441, Office/Visio 2024 x64 build
+16.0.20527.20150. Selected native MTEF repair, three cold save/reopen rounds per
+fault, native right numbering, chapter/section/start/appendix profiles, reference
+updates, paragraph styles and PPT smoke results are recorded in
+[OFFICE-TASKS-QUALIFICATION.md](OFFICE-TASKS-QUALIFICATION.md).
+
+Automated suite: `python -X utf8 -m unittest discover -s tests -q` after packaging:
+129 tests, 123 passed, 6 skipped. The separately enabled live MCP probe test also
+passed for all three hosts. Live Office tasks run through the guarded runtime. The normal suite
+skips the explicitly opt-in live MCP test and five installer/network/admin cases.
+Skill metadata and packaged-script discovery are checked separately. Actual image
+review is recorded against document/manifest/image hashes; export success alone
+does not count as visual approval. Real failure files and unqualified versions
+remain uncovered. Internal formula restyling is outside this release. All six
+existing formula payloads remained identical after explicit number/paragraph
+reformatting. The extracted full plugin executed scan/manifest/repair from an
+unrelated working directory and reported version 1.7.0 with 16 MCP tools.
+
 ## 1.6.0
 
 Date: 2026-11-30. Native PowerPoint and Visio qualification, Word compatibility,

@@ -9,11 +9,12 @@
     "enclosure": "parentheses",
     "separator": null,
     "apply_to_new_equation_numbers": true,
-    "apply_to_whole_document": true,
+    "apply_to_whole_document": false,
     "update_equation_numbers_automatically": true,
     "warn_when_inserting_first_equation_number": true,
     "warn_when_inserting_equation_references": false,
-    "use_as_default_for_new_documents": true
+    "use_as_default_for_new_documents": true,
+    "resolution_policy": "explicit_then_consistent_template_then_simple"
   },
   "conversion": {
     "inline_delimiter": "$",

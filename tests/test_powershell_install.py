@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ENSURE = ROOT / "scripts" / "ensure-pwsh.ps1"
 WINDOWS_POWERSHELL = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 sys.path.insert(0, str(ROOT / "scripts"))
+import office_runtime
 import mcp_server  # noqa: E402
 
 
@@ -311,7 +312,7 @@ class ServerInstallTests(unittest.TestCase):
                                         side_effect=lambda action, arguments: {"ok": True, "action": action})
         self.patches = [
             mock.patch.object(mcp_server.shutil, "which", return_value=None),
-            mock.patch.object(mcp_server, "_usable_powershell", side_effect=lambda path: path.endswith("pwsh.exe")),
+            mock.patch.object(office_runtime, "_usable_powershell", side_effect=lambda path: path.endswith("pwsh.exe")),
             self.bridge,
         ]
         for patch in self.patches:
@@ -327,7 +328,7 @@ class ServerInstallTests(unittest.TestCase):
         return mcp_server._call_tool(name, arguments or {})
 
     def test_new_install_is_announced_in_a_reply_of_its_own_then_the_tool_runs(self) -> None:
-        with mock.patch.object(mcp_server, "_run_ensure_powershell", return_value=dict(self.INSTALLED)) as ensure:
+        with mock.patch.object(office_runtime, "_run_ensure_powershell", return_value=dict(self.INSTALLED)) as ensure:
             announced = self.call()
             bridge_calls_after_install = mcp_server._invoke_bridge.call_count
             second = self.call()["structuredContent"]
@@ -350,8 +351,8 @@ class ServerInstallTests(unittest.TestCase):
             release.wait(10)
             return dict(self.INSTALLED)
 
-        with mock.patch.object(mcp_server, "POWERSHELL_INSTALL_WAIT_SECONDS", 0.05), \
-                mock.patch.object(mcp_server, "_run_ensure_powershell", side_effect=slow_install) as ensure:
+        with mock.patch.object(office_runtime, "POWERSHELL_INSTALL_WAIT_SECONDS", 0.05), \
+                mock.patch.object(office_runtime, "_run_ensure_powershell", side_effect=slow_install) as ensure:
             waiting = self.call()["structuredContent"]
             release.set()
             mcp_server._powershell_install["thread"].join(10)
@@ -366,7 +367,7 @@ class ServerInstallTests(unittest.TestCase):
 
     def test_failed_install_names_the_manual_command_and_is_retried(self) -> None:
         failure = {"ok": False, "error": "Unable to connect to the remote server."}
-        with mock.patch.object(mcp_server, "_run_ensure_powershell", return_value=failure) as ensure:
+        with mock.patch.object(office_runtime, "_run_ensure_powershell", return_value=failure) as ensure:
             first = self.call("render_mathtype_powerpoint_presentation")["structuredContent"]
             self.call("render_mathtype_powerpoint_presentation")
         self.assertFalse(first["ok"])
@@ -378,7 +379,7 @@ class ServerInstallTests(unittest.TestCase):
 
     def test_powershell_found_off_path_is_used_without_a_notice(self) -> None:
         found = {"ok": True, "installed": False, "path": r"C:\Program Files\PowerShell\7\pwsh.exe", "version": "7.6.6"}
-        with mock.patch.object(mcp_server, "_run_ensure_powershell", return_value=found):
+        with mock.patch.object(office_runtime, "_run_ensure_powershell", return_value=found):
             result = self.call()["structuredContent"]
         self.assertTrue(result["ok"])
         self.assertNotIn("notice", result)
@@ -392,19 +393,19 @@ class ServerInstallTests(unittest.TestCase):
                 os.environ.pop("MATHTYPE_WORD_POWERSHELL", None)
                 reported = subprocess.CompletedProcess([], 0, f"{major}\n", "")
                 with mock.patch.object(mcp_server.subprocess, "run", return_value=reported), \
-                        mock.patch.object(mcp_server, "_run_ensure_powershell", return_value=found) as ensure:
+                        mock.patch.object(office_runtime, "_run_ensure_powershell", return_value=found) as ensure:
                     self.assertTrue(self.call()["structuredContent"]["ok"])
                 self.assertEqual(ensure.call_count, expected_installer_calls)
 
     def test_stale_configured_powershell_is_replaced(self) -> None:
         os.environ["MATHTYPE_WORD_POWERSHELL"] = r"C:\gone\7.6.6\pwsh.exe"
-        with mock.patch.object(mcp_server, "_usable_powershell", return_value=False), \
-                mock.patch.object(mcp_server, "_run_ensure_powershell", return_value=dict(self.INSTALLED)) as ensure:
+        with mock.patch.object(office_runtime, "_usable_powershell", return_value=False), \
+                mock.patch.object(office_runtime, "_run_ensure_powershell", return_value=dict(self.INSTALLED)) as ensure:
             self.assertEqual(self.call()["structuredContent"]["powershell"]["status"], "installed")
         ensure.assert_called_once()
 
     def test_render_status_and_configured_powershell_need_no_install(self) -> None:
-        with mock.patch.object(mcp_server, "_run_ensure_powershell") as ensure, \
+        with mock.patch.object(office_runtime, "_run_ensure_powershell") as ensure, \
                 mock.patch.object(mcp_server, "_render_status", return_value={"ok": True}):
             self.call("get_mathtype_render_status", {"output_path": "x.docx"})
             os.environ["MATHTYPE_WORD_POWERSHELL"] = r"D:\tools\pwsh\pwsh.exe"
@@ -412,16 +413,16 @@ class ServerInstallTests(unittest.TestCase):
         ensure.assert_not_called()
 
     def test_job_runner_command_line_installs_synchronously_and_reports_failure(self) -> None:
-        with mock.patch.object(mcp_server, "_run_ensure_powershell", return_value=dict(self.INSTALLED)):
+        with mock.patch.object(office_runtime, "_run_ensure_powershell", return_value=dict(self.INSTALLED)):
             self.assertEqual(mcp_server._powershell_executable(), self.INSTALLED["path"])
         self.assertIn("PowerShell 7.6.6", mcp_server._powershell_install["notice"])
         os.environ.pop("MATHTYPE_WORD_POWERSHELL")
-        with mock.patch.object(mcp_server, "_run_ensure_powershell", return_value={"ok": False, "error": "offline"}):
+        with mock.patch.object(office_runtime, "_run_ensure_powershell", return_value={"ok": False, "error": "offline"}):
             with self.assertRaisesRegex(RuntimeError, "offline.*--installer-type wix"):
                 mcp_server._powershell_executable()
 
     def test_relative_path_is_refused_before_any_install_or_bridge(self) -> None:
-        with mock.patch.object(mcp_server, "_run_ensure_powershell") as ensure:  # PowerShell 7 is missing here
+        with mock.patch.object(office_runtime, "_run_ensure_powershell") as ensure:  # PowerShell 7 is missing here
             refused = self.call("validate_mathtype_word_document", {"document_path": "draft.docx"})
         self.assertTrue(refused["isError"])
         self.assertIn("document_path", refused["structuredContent"]["error"])
@@ -432,8 +433,8 @@ class ServerInstallTests(unittest.TestCase):
         self.bridge.stop()
         self.patches.remove(self.bridge)
         os.environ["MATHTYPE_WORD_POWERSHELL"] = r"C:\blocked\pwsh.exe"
-        with mock.patch.object(mcp_server, "_run_bridge", side_effect=PermissionError(13, "Access is denied")), \
-                mock.patch.object(mcp_server, "_process_pids", return_value=set()):
+        with mock.patch.object(office_runtime, "_run_bridge", side_effect=PermissionError(13, "Access is denied")), \
+                mock.patch.object(office_runtime, "_process_pids", return_value=set()):
             result = self.call()["structuredContent"]
         self.assertFalse(result["ok"])
         self.assertIn("Could not start PowerShell 7", result["error"])

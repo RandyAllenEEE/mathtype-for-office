@@ -23,6 +23,7 @@ SCRIPTS = ROOT / "scripts"
 BRIDGE = SCRIPTS / "mathtype-word.ps1"
 sys.path.insert(0, str(SCRIPTS))
 
+import office_runtime
 import mcp_server  # noqa: E402
 
 PWSH = shutil.which("pwsh.exe") or shutil.which("pwsh")
@@ -86,7 +87,7 @@ def run_bridge(*arguments: str) -> tuple[int, dict]:
 class TimeoutCleanupTests(unittest.TestCase):
     def setUp(self) -> None:
         # PowerShell 7 discovery is ServerInstallTests' subject; here it must not depend on the machine.
-        for patch in (mock.patch.object(mcp_server, "_powershell_executable", return_value="pwsh.exe"),
+        for patch in (mock.patch.object(office_runtime, "_powershell_executable", return_value="pwsh.exe"),
                       mock.patch.object(mcp_server, "_ensure_powershell", return_value=None)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -95,13 +96,13 @@ class TimeoutCleanupTests(unittest.TestCase):
         snapshots = iter([{1}, set(), {1, 101, 200}, {300}])  # Word/PowerPoint before, then after
         terminated: list[int] = []
         stderr = "[t] [INFO] WORD_PID=100\n[t] [INFO] Saving temporary DOCX\n[t] [INFO] WORD_PID=101\n"
-        with mock.patch.object(mcp_server, "_run_bridge",
+        with mock.patch.object(office_runtime, "_run_bridge",
                                side_effect=subprocess.TimeoutExpired("pwsh", 5, output="", stderr=stderr)), \
-                mock.patch.object(mcp_server, "_process_pids", side_effect=lambda name: next(snapshots)), \
-                mock.patch.object(mcp_server, "_terminate_process_pid", side_effect=lambda pid: terminated.append(pid) or True), \
-                mock.patch.object(mcp_server, "_has_visible_main_window", side_effect=lambda pid: pid in visible), \
-                mock.patch.object(mcp_server, "_recover_warning_preferences") as recover, \
-                mock.patch.object(mcp_server, "_cleanup_bridge_output", return_value={"ok": True}):
+                mock.patch.object(office_runtime, "_process_pids", side_effect=lambda name: next(snapshots)), \
+                mock.patch.object(office_runtime, "_terminate_process_pid", side_effect=lambda pid: terminated.append(pid) or True), \
+                mock.patch.object(office_runtime, "_has_visible_main_window", side_effect=lambda pid: pid in visible), \
+                mock.patch.object(office_runtime, "_recover_warning_preferences") as recover, \
+                mock.patch.object(office_runtime, "_cleanup_bridge_output", return_value={"ok": True}):
             result = mcp_server._invoke_bridge("render", {"output_path": "C:\\x\\out.docx"})
         return result, terminated, recover
 
@@ -117,10 +118,22 @@ class TimeoutCleanupTests(unittest.TestCase):
         self.assertEqual(terminated, [])
         self.assertEqual(result["office_pids_with_user_windows"], [101])
 
+    def test_success_cleans_only_logged_hidden_owned_visio_leftovers(self) -> None:
+        done=subprocess.CompletedProcess([],0,stdout='{"ok":true}\n',stderr='[INFO] VISIO_PID=101\n[INFO] VISIO_PID=102\n')
+        snapshots=iter([{1},set(),{2},{1},{200},{2,101,102,300}])
+        ended=[]
+        with mock.patch.object(office_runtime,'_run_bridge',return_value=done), \
+             mock.patch.object(office_runtime,'_process_pids',side_effect=lambda name:next(snapshots)), \
+             mock.patch.object(office_runtime,'_has_visible_main_window',side_effect=lambda pid:pid==102), \
+             mock.patch.object(office_runtime,'_terminate_process_pid',side_effect=lambda pid:ended.append(pid) or True):
+            result=office_runtime._invoke_bridge('rebuild-vsdx',{})
+        self.assertEqual(ended,[101])
+        self.assertEqual(result['isolated_office_processes_terminated_after_exit'],[101])
+
     def interrupted(self, action: str) -> mock.Mock:
-        with mock.patch.object(mcp_server, "_run_bridge", side_effect=KeyboardInterrupt()), \
-                mock.patch.object(mcp_server, "_process_pids", return_value=set()), \
-                mock.patch.object(mcp_server, "_recover_warning_preferences") as recover:
+        with mock.patch.object(office_runtime, "_run_bridge", side_effect=KeyboardInterrupt()), \
+                mock.patch.object(office_runtime, "_process_pids", return_value=set()), \
+                mock.patch.object(office_runtime, "_recover_warning_preferences") as recover:
             with self.assertRaises(KeyboardInterrupt):
                 mcp_server._invoke_bridge(action, {})
         return recover
@@ -133,7 +146,7 @@ class TimeoutCleanupTests(unittest.TestCase):
 
     def test_batch_options_reach_the_bridge_switches(self) -> None:
         done = subprocess.CompletedProcess([], 0, stdout='{"ok": true}\n', stderr="")
-        with mock.patch.object(mcp_server, "_run_bridge", return_value=done) as run:
+        with mock.patch.object(office_runtime, "_run_bridge", return_value=done) as run:
             mcp_server._invoke_bridge("render", {"partial_manifest": True, "anchor_numbers": True,
                                                  "validation_manifest_path": "C:\\m.json",
                                                  "existing_number_fields": 0, "existing_references": 3})
@@ -150,7 +163,7 @@ class TimeoutCleanupTests(unittest.TestCase):
 
     def test_scan_and_mark_paths_reach_the_bridge(self) -> None:
         done = subprocess.CompletedProcess([], 0, stdout='{"ok": true}\n', stderr="")
-        with mock.patch.object(mcp_server, "_run_bridge", return_value=done) as run:
+        with mock.patch.object(office_runtime, "_run_bridge", return_value=done) as run:
             mcp_server._call_tool("scan_mathtype_candidates", {"document_path": "C:\\d.docx", "candidates_path": "C:\\c.json"})
             mcp_server._call_tool("mark_mathtype_document", {"document_path": "C:\\d.docx", "output_path": "C:\\m.docx",
                                                              "marks_path": "C:\\k.json"})
@@ -312,10 +325,10 @@ class WarningPreferenceJournalTests(unittest.TestCase):
 
     def test_watchdog_restores_only_while_holding_the_bridge_lock(self) -> None:
         self.write_killed_bridge_journal()
-        with mock.patch.object(mcp_server, "WORD_COMMANDS_KEY", self.path), \
-                mock.patch.object(mcp_server, "WARNING_JOURNAL_PATH", self.journal), \
-                mock.patch.object(mcp_server, "BRIDGE_MUTEX_NAME", self.mutex), \
-                mock.patch.object(mcp_server, "RECOVERY_LOCK_WAIT_MILLISECONDS", 200):
+        with mock.patch.object(office_runtime, "WORD_COMMANDS_KEY", self.path), \
+                mock.patch.object(office_runtime, "WARNING_JOURNAL_PATH", self.journal), \
+                mock.patch.object(office_runtime, "BRIDGE_MUTEX_NAME", self.mutex), \
+                mock.patch.object(office_runtime, "RECOVERY_LOCK_WAIT_MILLISECONDS", 200):
             with HeldLock(self.mutex):  # a bridge that started since: its temporary values must stay
                 mcp_server._recover_warning_preferences()
                 self.assertTrue(self.journal.exists())
@@ -692,9 +705,30 @@ class ManifestNormalizationTests(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertEqual(result["manifest"], {
             "schema_version": 1, "exact_line_spacing": "at_least",
+            "word_options": {"number_format":"auto", "boundaries":[], "display_style":None, "number_font":None, "apply_to":"new"},
             "equations": [{"id": "a", "marker": "{{MATH:a}}", "tex": "x", "layout": "display", "numbered": True}],
             "references": [{"marker": "{{EQREF:a}}", "target": "a"}],
         })
+
+    def test_native_numbering_options_survive_normalization_and_batching(self) -> None:
+        import mathtype_batch
+        manifest=json.loads((ROOT/'examples/word-chapter-manifest.json').read_text())
+        code,result=self.check(manifest)
+        self.assertEqual(code,0,result)
+        normalized=result['manifest']
+        self.assertEqual(normalized['word_options']['number_format'],'(#C1.#E1)')
+        for chunk in mathtype_batch.plan_chunks(normalized,1):
+            self.assertEqual(mathtype_batch.chunk_manifest(normalized,chunk)['word_options'],normalized['word_options'])
+        self.assertEqual(len(normalized['word_options']['boundaries']),2)
+
+    def test_bad_numbering_styles_and_unanchored_boundaries_fail_before_office(self) -> None:
+        base={'schema_version':1,'equations':[{'id':'a','marker':'{{MATH:a}}','tex':'x','layout':'display','numbered':True}]}
+        for options in ({'number_format':'(#C1)'},{'number_format':'(#ER)'},{'boundaries':[{'before_equation':'missing','chapter':1}]},
+                        {'number_font':{'bold':'true'}},{'display_style':{'line_spacing_points':0}},
+                        {'equation_preferences_file':'unscoped.eqp'},{'boundaries':[{'before_equation':'a','chapter':True}]}):
+            with self.subTest(options=options):
+                code,result=self.check({**base,'word_options':options})
+                self.assertEqual(code,1,result)
 
     def test_every_planned_chunk_passes_the_bridge(self) -> None:
         import mathtype_batch

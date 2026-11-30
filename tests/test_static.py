@@ -66,7 +66,8 @@ class StaticContractTests(unittest.TestCase):
         self.assertFalse(numbering["section_number"])
         self.assertTrue(numbering["equation_number"])
         self.assertEqual(numbering["enclosure"], "parentheses")
-        self.assertTrue(numbering["apply_to_whole_document"])
+        self.assertFalse(numbering["apply_to_whole_document"])
+        self.assertEqual(numbering["resolution_policy"], "explicit_then_consistent_template_then_simple")
         self.assertTrue(numbering["update_equation_numbers_automatically"])
         self.assertTrue(numbering["warn_when_inserting_first_equation_number"])
         self.assertFalse(numbering["warn_when_inserting_equation_references"])
@@ -99,7 +100,7 @@ class StaticContractTests(unittest.TestCase):
         self.assertEqual((codex["command"], codex["args"], codex["cwd"]), ("python", ["scripts/mcp_server.py"], "."))
         self.assertNotIn("${", json.dumps(codex))
         self.assertGreater(codex["tool_timeout_sec"], 300)  # Codex's default; one render session can run longer
-        server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8")
+        server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8") + (ROOT / "scripts" / "office_runtime.py").read_text(encoding="utf-8")
         for name in codex["env_vars"]:  # Codex forwards only whitelisted and listed variables
             self.assertIn(name, server + (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8"))
         # Codex passes MCP servers only a whitelist of environment variables, without OS.
@@ -323,7 +324,7 @@ class StaticContractTests(unittest.TestCase):
                     self.assertTrue(same(skill.read(f"mathtype-for-office/{name}"), path))
 
     def test_release_versions_are_aligned(self) -> None:
-        expected = "1.6.0"
+        expected = "1.7.0"
         expected_author = "Jia-Ming Zhou (Felimet)"
         for path in (
             ROOT / ".claude-plugin" / "plugin.json",
@@ -333,7 +334,7 @@ class StaticContractTests(unittest.TestCase):
             self.assertEqual(manifest["version"], expected)
             self.assertEqual(manifest["author"]["name"], expected_author)
         skill = (ROOT / "skills" / "mathtype-for-office" / "SKILL.md").read_text(encoding="utf-8")
-        server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8")
+        server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8") + (ROOT / "scripts" / "office_runtime.py").read_text(encoding="utf-8")
         self.assertIn(f"version: {expected}", skill)
         self.assertIn(f"author: {expected_author}", skill)
         self.assertIn(f'SERVER_VERSION = "{expected}"', server)
@@ -400,7 +401,7 @@ class StaticContractTests(unittest.TestCase):
 
     def test_render_validation_and_timeout_cleanup_contract(self) -> None:
         bridge = (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8")
-        server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8")
+        server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8") + (ROOT / "scripts" / "office_runtime.py").read_text(encoding="utf-8")
         self.assertIn("Generated DOCX validation failed", bridge)
         self.assertIn("Generated PPTX validation failed", bridge)
         self.assertIn("Remove-OfficeTemporaryArtifacts -Destination $Destination -IncludeCurrentRun", bridge)
@@ -409,7 +410,7 @@ class StaticContractTests(unittest.TestCase):
 
     def test_office_safety_contract(self) -> None:
         bridge = (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8")
-        server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8")
+        server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8") + (ROOT / "scripts" / "office_runtime.py").read_text(encoding="utf-8")
         # MathType ignores REG_DWORD warning preferences, and its dialog then blocks hidden Word.
         for text in (bridge, server):
             self.assertIn("NoSlowUpdateEqnDlg", text)

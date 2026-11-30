@@ -576,7 +576,7 @@ def main() -> int:
             result = status(args.output, args.cleanup)
         else:
             sys.path.insert(0, str(Path(__file__).resolve().parent))
-            import mcp_server
+            import office_runtime as mcp_server
 
             result = render(
                 args.input, args.output, args.manifest, bridge=mcp_server._invoke_bridge,
