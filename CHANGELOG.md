@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+## [1.6.0] - 2026-11-30
+
+- Add independently qualified native PowerPoint/Visio OLE backends and `backend: auto | native | word_bridge`. Direct creation uses the desktop MathType API with standard COM marshaling, without Word, clipboard transfer or editor verbs. Fallback reasons are explicit; writing/validation failures never silently switch backends.
+- Commit MathType content before reacquiring Visio's natural equation extent; the empty-object extent can otherwise stretch fraction bars. Preserve PowerPoint natural dimensions while handling its aspect-ratio lock.
+- Make compatibility pasting explicitly embedded OLE, and compare MathML template structure rather than flattened symbol text.
+- Add native-host page/formula exports, pre-save/reopened image comparisons, image checks, coverage and SHA-256-bound actual visual-review recording. Optional visual dependencies are reported and never installed silently. Core MCP startup remains standard-library-only.
+- Resolve saved formula IDs through package relationships and bind their actual MTEF data to the preview. Keep separate payload and OLE-wrapper hashes so reserved wrapper bookkeeping cannot cause false content failures.
+- Preserve reference evidence across Word batches. Add development-only cold-reopen qualification and cross-application regression entrypoints. Native-host exports do not establish desktop screenshot correctness or fix arbitrary later Visio in-place edits.
+
 ## [1.5.0] - 2026-11-29
 
 - Publish MathType for Office as a separate Git marketplace with the existing Word and PowerPoint workflows.

@@ -5,6 +5,7 @@ $script:VisioOwned = $false
 $script:VisioOpenHidden = 0x40 -bor 0x80 -bor 0x08 # Hidden, macros disabled, omit from recent files.
 $script:VisioEmbeddedOle = 0x8200
 $script:VisioPasteOle = 65536
+$script:VisioSourceHashes = @{}
 
 function Connect-Visio {
     if ($null -ne $script:Visio) { return }
@@ -102,56 +103,77 @@ function Add-VisioEquation {
     try {
         $page = $script:VisioDocument.Pages.ItemFromID($Target.PageId)
         $marker = $page.Shapes.ItemFromID($Target.ShapeId)
-        $tex = '\[' + [string]$Equation.tex + '\]'
-        $script:Document.Content.Text = $tex
-        $range = $script:Document.Range(0, $tex.Length)
-        try {
-            $range.Select()
-            $before = $script:Document.InlineShapes.Count
-            $null = $script:Word.Run('MTCommand_TeXToggle')
-            if ($script:Document.InlineShapes.Count -ne ($before + 1)) {
-                throw 'Word did not create exactly one native MathType equation.'
-            }
-        }
-        finally { Release-ComObject $range }
-        $wordShape = $script:Document.InlineShapes.Item($script:Document.InlineShapes.Count)
-        if ($wordShape.OLEFormat.ProgID -ne 'Equation.DSMT4') { throw 'Word returned an unexpected equation type.' }
-        $existingShapeCount = $page.Shapes.Count
-        $existingIds = [System.Collections.Generic.HashSet[int]]::new()
-        foreach ($ole in $page.OLEObjects) {
-            try { $null = $existingIds.Add([int]$ole.Shape.ID) }
-            finally { Release-ComObject $ole }
-        }
-        for ($attempt = 1; ; $attempt++) {
+        if ($script:BackendUsed -eq 'native') {
+            Start-MathTypeNative 'visio'
+            $insertedShape = $page.InsertObject('Equation.DSMT4',0x1000)
+            Assert-MathTypeNativeSilent
+            $nativeObject = $insertedShape.Object
+            try { $null = Set-MathTypeNativeEquation -Object $nativeObject -Tex ([string]$Equation.tex) }
+            finally { Release-ComObject $nativeObject }
+            # Visio's initial extent belongs to the empty object. Closing MathType commits the
+            # layout and disconnects that interface; reacquire it before asking for natural size.
+            $nativeObject = $insertedShape.Object
+            try { $size = [MathTypeNativeApi]::NaturalSize($nativeObject) }
+            finally { Release-ComObject $nativeObject }
+            Assert-MathTypeNativeSilent
+            $insertedShape.CellsU('Width').ResultIU = $size[0] / 72
+            $insertedShape.CellsU('Height').ResultIU = $size[1] / 72
+        } else {
+            $tex = '\[' + [string]$Equation.tex + '\]'
+            $script:Document.Content.Text = $tex
+            $range = $script:Document.Range(0, $tex.Length)
             try {
-                $wordShape.Range.Copy()
-                Start-Sleep -Milliseconds 450
-                $page.PasteSpecial($script:VisioPasteOle, 0)
-                break
-            }
-            catch {
-                if ($attempt -ge $script:ClipboardAttempts -or $page.Shapes.Count -ne $existingShapeCount) { throw }
-                Write-Log -Level WARN -Message "Visio clipboard transfer attempt $attempt failed; retrying."
-                Start-Sleep -Milliseconds $script:ClipboardRetryMilliseconds
-            }
-        }
-        if ($page.Shapes.Count -ne ($existingShapeCount + 1)) { throw 'Visio paste did not insert exactly one shape.' }
-        foreach ($ole in $page.OLEObjects) {
-            if (-not $existingIds.Contains([int]$ole.Shape.ID)) {
-                if ($null -ne $inserted) {
-                    Release-ComObject $ole
-                    throw 'Visio paste inserted more than one OLE object.'
+                $range.Select()
+                $before = $script:Document.InlineShapes.Count
+                $null = $script:Word.Run('MTCommand_TeXToggle')
+                if ($script:Document.InlineShapes.Count -ne ($before + 1)) {
+                    throw 'Word did not create exactly one native MathType equation.'
                 }
-                $inserted = $ole
-            } else { Release-ComObject $ole }
+            }
+            finally { Release-ComObject $range }
+            $wordShape = $script:Document.InlineShapes.Item($script:Document.InlineShapes.Count)
+            if ($wordShape.OLEFormat.ProgID -ne 'Equation.DSMT4') { throw 'Word returned an unexpected equation type.' }
+            $existingShapeCount = $page.Shapes.Count
+            $existingIds = [System.Collections.Generic.HashSet[int]]::new()
+            foreach ($ole in $page.OLEObjects) {
+                try { $null = $existingIds.Add([int]$ole.Shape.ID) }
+                finally { Release-ComObject $ole }
+            }
+            for ($attempt = 1; ; $attempt++) {
+                try {
+                    $wordShape.Range.Copy()
+                    Start-Sleep -Milliseconds 450
+                    $page.PasteSpecial($script:VisioPasteOle, 0)
+                    break
+                }
+                catch {
+                    if ($attempt -ge $script:ClipboardAttempts -or $page.Shapes.Count -ne $existingShapeCount) { throw }
+                    Write-Log -Level WARN -Message "Visio clipboard transfer attempt $attempt failed; retrying."
+                    Start-Sleep -Milliseconds $script:ClipboardRetryMilliseconds
+                }
+            }
+            if ($page.Shapes.Count -ne ($existingShapeCount + 1)) { throw 'Visio paste did not insert exactly one shape.' }
+            foreach ($ole in $page.OLEObjects) {
+                if (-not $existingIds.Contains([int]$ole.Shape.ID)) {
+                    if ($null -ne $inserted) {
+                        Release-ComObject $ole
+                        throw 'Visio paste inserted more than one OLE object.'
+                    }
+                    $inserted = $ole
+                } else { Release-ComObject $ole }
+            }
+            if ($null -eq $inserted -or -not (Test-VisioMathType $inserted)) {
+                throw 'Visio paste did not create an editable embedded Equation.DSMT4 object.'
+            }
+            $insertedShape = $inserted.Shape
         }
-        if ($null -eq $inserted -or -not (Test-VisioMathType $inserted)) {
-            throw 'Visio paste did not create an editable embedded Equation.DSMT4 object.'
-        }
-        $insertedShape = $inserted.Shape
         $insertedShape.NameU = "MathType_$($Equation.id)"
         $insertedShape.CellsU('PinX').ResultIU = $Target.X
         $insertedShape.CellsU('PinY').ResultIU = $Target.Y
+        $nativeData = [MathTypeOleData]::InspectEmbeddedEquation([byte[]]$insertedShape.ForeignData)
+        if ($null -eq $nativeData) { throw 'Inserted Visio equation has no readable native data.' }
+        $script:VisioSourceHashes[[string]$Equation.id] = $nativeData.NativeSha256
+        Save-MathTypeReference -Application 'visio' -Shape $insertedShape -Id ([string]$Equation.id)
         $marker.Delete()
     }
     finally {
@@ -161,7 +183,7 @@ function Add-VisioEquation {
 }
 
 function Get-VisioValidation {
-    param([Parameter(Mandatory)]$Manifest, [Parameter(Mandatory)][string]$Path, $Targets)
+    param([Parameter(Mandatory)]$Manifest, [Parameter(Mandatory)][string]$Path, $Targets, $SourceHashes)
     $errors = [System.Collections.Generic.List[string]]::new()
     $expected = @{}
     $seen = @{}
@@ -197,6 +219,11 @@ function Get-VisioValidation {
                         if ($data.Untranslated.Length -ne 0 -or $data.ReplacementCharacters -ne 0) {
                             throw "$name contains untranslated TeX or unmapped characters."
                         }
+                        if ($shape.CellsU('Width').ResultIU -le 0 -or $shape.CellsU('Height').ResultIU -le 0) {
+                            throw "$name has invalid dimensions."
+                        }
+                        if ($null -ne $SourceHashes -and $SourceHashes.ContainsKey([string]$eq.id) -and
+                            $data.NativeSha256 -ne $SourceHashes[[string]$eq.id]) { throw "$name native equation data changed on save/reopen." }
                         if ($null -ne $Targets) {
                             $target = $Targets[[string]$eq.marker]
                             if ($page.ID -ne $target.PageId -or
@@ -253,18 +280,23 @@ function Invoke-Visio {
         $ownsTemporaryDrawing = $true
         Open-VisioDrawing -Path $temp
         $targets = Get-VisioTargets $manifest
-        Start-Word
+        $capability = Select-MathTypeBackend 'visio'
+        if ($script:BackendUsed -eq 'word_bridge') { Start-Word }
         foreach ($eq in $manifest.equations) { Add-VisioEquation $eq $targets[[string]$eq.marker] }
         $script:VisioDocument.Save() | Out-Null
         Close-VisioDrawing
         Write-Log -Level INFO -Message 'Visio saved the temporary drawing; reopening read-only.'
-        $validation = Get-VisioValidation -Manifest $manifest -Path $temp -Targets $targets
+        $validation = Get-VisioValidation -Manifest $manifest -Path $temp -Targets $targets -SourceHashes $script:VisioSourceHashes
         if (-not $validation.ok) { throw "Generated VSDX validation failed: $($validation.errors -join '; ')" }
         [IO.File]::Move($temp, $output, [bool]$Overwrite)
-        Write-JsonResult ([ordered]@{ ok = $true; action = 'render-vsdx'; output_path = $output; validation = $validation })
+        Write-JsonResult ([ordered]@{ ok = $true; action = 'render-vsdx'; output_path = $output; validation = $validation
+            source_sha256=(Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
+            manifest_sha256=(Get-FileHash -LiteralPath $ManifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            backend_used=$script:BackendUsed; backend_fallback_reason=$script:BackendFallbackReason; native_capability=$capability; visual_review='pending'
+            reference_assets=@($script:ReferenceAssets) })
     }
     finally {
-        try { Close-VisioDrawing }
+        try { Close-VisioDrawing; Stop-MathTypeNative }
         finally { if ($ownsTemporaryDrawing -and (Test-Path -LiteralPath $temp)) { Remove-Item -LiteralPath $temp -Force } }
     }
 }

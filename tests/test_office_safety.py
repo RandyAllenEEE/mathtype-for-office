@@ -534,6 +534,7 @@ class BridgeHelperTests(unittest.TestCase):
         # Fakes stand in for Word and PowerPoint: Paste fails twice, as while a clipboard manager holds the clipboard.
         code = (
             "function Release-ComObject { param($Object) }\nfunction Write-Log { param($Level, $Message) }\n"
+            "$script:BackendUsed = 'word_bridge'\n"
             "$script:pastes = 0; $script:inline = 0\n"
             "$script:fakeRange = [pscustomobject]@{} | Add-Member -PassThru ScriptMethod Select {}\n"
             "$script:fakeShape = [pscustomobject]@{ Range = ([pscustomobject]@{} | Add-Member -PassThru ScriptMethod Copy {}) }\n"
@@ -542,7 +543,8 @@ class BridgeHelperTests(unittest.TestCase):
             "$script:Document = [pscustomobject]@{ Content = [pscustomobject]@{ Text = '' }; InlineShapes = $inlineShapes } |"
             " Add-Member -PassThru ScriptMethod Range { param($s, $e) $script:fakeRange }\n"
             "$script:Word = [pscustomobject]@{} | Add-Member -PassThru ScriptMethod Run { param($m) $script:inline++ }\n"
-            "$shapes = [pscustomobject]@{} | Add-Member -PassThru ScriptMethod Paste {"
+            "$shapes = [pscustomobject]@{ Count = 0 } | Add-Member -PassThru ScriptMethod PasteSpecial {"
+            " param($format,$asIcon,$iconFile,$iconIndex,$label,$link); if ($format -ne 10 -or $link -ne 0) {throw 'wrong OLE format'};"
             " $script:pastes++; if ($script:pastes -lt 3) { throw 'clipboard busy' }; [pscustomobject]@{ Count = 0 } }\n"
             "$equation = [pscustomobject]@{ id = 'e1'; tex = 'x'; mathml = '<math/>'; height_points = $null }\n"
             "$watch = [Diagnostics.Stopwatch]::StartNew()\n"

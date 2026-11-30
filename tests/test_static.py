@@ -284,7 +284,7 @@ class StaticContractTests(unittest.TestCase):
         self.assertIn("$script:Word.Visible = $false", bridge)
         self.assertIn("$script:Word.DisplayAlerts = 0", bridge)
         self.assertIn("$script:PowerPoint.DisplayAlerts = 1", bridge)
-        self.assertIn("$shapeRange = $Slide.Shapes.Paste()", bridge)
+        self.assertIn("$shapeRange = $Slide.Shapes.PasteSpecial(10,0,'',0,'',0)", bridge)
         for forbidden in ("OLEFormat.Activate", "AppActivate", "SendKeys(", "SetMathMLClipboard"):
             self.assertNotIn(forbidden, bridge)
         self.assertIn("Keep Word, PowerPoint, and MathType automation silent", skill)
@@ -323,7 +323,7 @@ class StaticContractTests(unittest.TestCase):
                     self.assertTrue(same(skill.read(f"mathtype-for-office/{name}"), path))
 
     def test_release_versions_are_aligned(self) -> None:
-        expected = "1.5.0"
+        expected = "1.6.0"
         expected_author = "Jia-Ming Zhou (Felimet)"
         for path in (
             ROOT / ".claude-plugin" / "plugin.json",

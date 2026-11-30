@@ -2,12 +2,14 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup')]
+    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'preview', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup')]
     [string]$Action,
 
     [string]$InputPath,
     [string]$OutputPath,
     [string]$ManifestPath,
+    [ValidateSet('auto','native','word_bridge')][string]$Backend = 'auto',
+    [switch]$LoadOnly,
     [ValidatePattern('^[0-9a-fA-F]{32}$')]
     [string]$RunToken,
     [switch]$Overwrite,
@@ -113,6 +115,8 @@ using System.Text;
 using System.Runtime.InteropServices;
 public sealed class MathTypeEquationData {
     public string Tex;
+    public string NativeSha256;
+    public string NativeStreamSha256;
     public string Untranslated = "";
     public int ReplacementCharacters;
 }
@@ -174,9 +178,25 @@ public static class MathTypeOleData {
     // 28-byte header and MTEF 5 data. Returns null when the file holds no MathType equation. Throws on malformed data.
     public static MathTypeEquationData InspectEmbeddedEquation(byte[] file) {
         byte[] native = ReadCompoundStream(file, "Equation Native");
+        return InspectEquationNative(native);
+    }
+
+    public static MathTypeEquationData InspectEquationNative(byte[] native) {
         if (native == null || native.Length < 34 || native[28] != 5) return null;
+        int header = BitConverter.ToUInt16(native, 0);
+        int count = checked((int)BitConverter.ToUInt32(native, 8));
+        if (header != 28 || count < 6 || count > native.Length - header)
+            throw new FormatException("Invalid Equation Native header or MTEF length.");
         MathTypeEquationData result = new MathTypeEquationData();
-        new MtefWalker(native, 28, result).Run();
+        using (var hash = System.Security.Cryptography.SHA256.Create()) {
+            result.NativeStreamSha256 = BitConverter.ToString(hash.ComputeHash(native)).Replace("-", "").ToLowerInvariant();
+            // The 28-byte OLE wrapper contains reserved bookkeeping bytes that can change
+            // on save. Hash every MTEF byte, including its templates, fonts, sizes and annotation.
+            result.NativeSha256 = BitConverter.ToString(hash.ComputeHash(native, header, count)).Replace("-", "").ToLowerInvariant();
+        }
+        byte[] payload = new byte[count];
+        Buffer.BlockCopy(native, header, payload, 0, count);
+        new MtefWalker(payload, 0, result).Run();
         return result;
     }
 
@@ -1243,11 +1263,13 @@ function Convert-Equation {
         throw "Toggle TeX did not add exactly one MathType object for '$($Equation.id)'."
     }
     $shape = Get-MathTypeShapeNear -Position $position
+    $shape.AlternativeText = "MathType equation: $($Equation.id)"
     Release-ComObject $markerRange
     if ($RepairExactHeights) {
         Repair-ClippedLineSpacing -Shape $shape -EquationId ([string]$Equation.id)
         Repair-ClippedRowHeight -Shape $shape -EquationId ([string]$Equation.id)
     }
+    Save-MathTypeReference -Application 'word' -Shape $shape -Id ([string]$Equation.id)
 
     $numberField = $null
     if ([bool]$Equation.numbered) {
@@ -1364,15 +1386,10 @@ function Find-PresentationMarkerShape {
     return $matches[0]
 }
 
-function Get-MathMLTextSignature {
+function Get-MathMLStructuralSignature {
     param([Parameter(Mandatory)][string]$MathML)
-    try { [xml]$document = $MathML }
-    catch { throw "Invalid MathML XML: $($_.Exception.Message)" }
-    $text = [string]$document.DocumentElement.InnerText
-    $normalized = [regex]::Replace($text, '\s+', '')
-    # MathType may encode scalable delimiters as template structure instead of
-    # literal MathML text nodes when it round-trips the equation.
-    return [regex]::Replace($normalized, '[\(\)\[\]\{\}]', '')
+    if (-not ('MathTypeMathML' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'MathTypeMathML.cs') }
+    return [MathTypeMathML]::Signature($MathML)
 }
 
 function Add-MathTypeEquationToSlide {
@@ -1386,58 +1403,85 @@ function Add-MathTypeEquationToSlide {
     $wordShape = $null
     $oleObject = $null
     try {
-        $delimited = '\[' + [string]$Equation.tex + '\]'
-        $script:Document.Content.Text = $delimited
-        $sourceRange = $script:Document.Range(0, $delimited.Length)
-        $sourceRange.Select()
-        $before = $script:Document.InlineShapes.Count
-        $null = $script:Word.Run('MTCommand_TeXToggle')
-        Release-ComObject $sourceRange
-        if ($script:Document.InlineShapes.Count -ne ($before + 1)) {
-            throw 'Hidden Word conversion did not create exactly one MathType object.'
-        }
-        $wordShape = $script:Document.InlineShapes.Item($script:Document.InlineShapes.Count)
-        # The clipboard carries the OLE object to PowerPoint. A clipboard manager may hold it open for a moment;
-        # a program that never closes it is named in the error, since only the user can close that program.
-        for ($attempt = 1; $null -eq $shapeRange; $attempt++) {
-            try {
-                $wordShape.Range.Copy()
-                $shapeRange = $Slide.Shapes.Paste()
+        if ($script:BackendUsed -eq 'native') {
+            Start-MathTypeNative 'powerpoint'
+            $shape = $Slide.Shapes.AddOLEObject(0,$Top,1,1,'Equation.DSMT4','',0,'',0,'',0)
+            Assert-MathTypeNativeSilent
+            $oleObject = $shape.OLEFormat.Object
+            $size = Set-MathTypeNativeEquation -Object $oleObject -Tex ([string]$Equation.tex)
+            $shape.LockAspectRatio = 0
+            $shape.Width = $size[0]
+            $shape.Height = $size[1]
+            $shape.LockAspectRatio = -1
+            Release-ComObject $oleObject
+            $oleObject = $null
+        } else {
+            $delimited = '\[' + [string]$Equation.tex + '\]'
+            $script:Document.Content.Text = $delimited
+            $sourceRange = $script:Document.Range(0, $delimited.Length)
+            $sourceRange.Select()
+            $before = $script:Document.InlineShapes.Count
+            $null = $script:Word.Run('MTCommand_TeXToggle')
+            Release-ComObject $sourceRange
+            if ($script:Document.InlineShapes.Count -ne ($before + 1)) {
+                throw 'Hidden Word conversion did not create exactly one MathType object.'
             }
-            catch {
-                if ($attempt -ge $script:ClipboardAttempts) {
-                    $blocker = [OfficeDesktop]::DescribeClipboardBlocker()
-                    if ($null -eq $blocker) { throw }
-                    throw "The Windows clipboard is $blocker; close or restart the program holding it, then retry. ($($_.Exception.Message))"
+            $wordShape = $script:Document.InlineShapes.Item($script:Document.InlineShapes.Count)
+            $existingShapeCount = [int]$Slide.Shapes.Count
+            # The clipboard carries the OLE object to PowerPoint. A clipboard manager may hold it open for a moment;
+            # a program that never closes it is named in the error, since only the user can close that program.
+            for ($attempt = 1; $null -eq $shapeRange; $attempt++) {
+                try {
+                    $wordShape.Range.Copy()
+                    $shapeRange = $Slide.Shapes.PasteSpecial(10,0,'',0,'',0)
                 }
-                Write-Log -Level WARN -Message "Clipboard transfer attempt $attempt failed; retrying: $($_.Exception.Message)"
-                Start-Sleep -Milliseconds $script:ClipboardRetryMilliseconds
+                catch {
+                    if ($attempt -ge $script:ClipboardAttempts) {
+                        $blocker = [OfficeDesktop]::DescribeClipboardBlocker()
+                        if ($null -eq $blocker) { throw }
+                        throw "The Windows clipboard is $blocker; close or restart the program holding it, then retry. ($($_.Exception.Message))"
+                    }
+                    Write-Log -Level WARN -Message "Clipboard transfer attempt $attempt failed; retrying: $($_.Exception.Message)"
+                    Start-Sleep -Milliseconds $script:ClipboardRetryMilliseconds
+                }
             }
-        }
-        for ($index = 1; $index -le $shapeRange.Count; $index++) {
-            $candidate = $shapeRange.Item($index)
-            $progId = $null
-            try { $progId = $candidate.OLEFormat.ProgID } catch {}
-            if ($progId -eq 'Equation.DSMT4' -and $null -eq $shape) {
-                $shape = $candidate
-                continue
+            # Some builds return duplicate items in the PasteSpecial ShapeRange. Enumerate the
+            # newly appended slide shapes instead; never delete/release an alias of the chosen OLE.
+            $newShapes = @(
+                for ($index = $existingShapeCount + 1; $index -le $Slide.Shapes.Count; $index++) {$Slide.Shapes.Item($index)}
+            )
+            $seenIds = [Collections.Generic.HashSet[int]]::new()
+            foreach ($candidate in $newShapes) {
+                if (-not $seenIds.Add([int]$candidate.Id)) {continue}
+                $progId = $null
+                try { $progId = $candidate.OLEFormat.ProgID } catch {}
+                if ($progId -eq 'Equation.DSMT4' -and $null -eq $shape) {
+                    $shape = $candidate
+                    continue
+                }
+                if ($progId -eq 'Equation.DSMT4') {throw 'OLE paste inserted more than one MathType object.'}
+                $candidate.Delete()
+                Release-ComObject $candidate
             }
-            $candidate.Delete()
-            Release-ComObject $candidate
         }
         if ($null -eq $shape) { throw 'Pasted PowerPoint shapes contain no Equation.DSMT4 object.' }
-        $expectedSignature = Get-MathMLTextSignature -MathML ([string]$Equation.mathml)
-        $oleObject = $shape.OLEFormat.Object
-        $embeddedMathML = [MathTypeOleData]::GetMathML($oleObject)
-        if ($embeddedMathML -notmatch '<(?:[A-Za-z_][\w.-]*:)?math\b') {
-            throw 'Embedded MathType object did not expose a MathML root after silent conversion.'
-        }
-        if ($embeddedMathML.Contains([char]0xFFFD) -or $embeddedMathML -match '&#x0*FFFD;') {
-            throw 'Embedded MathType object contains a Unicode replacement character.'
-        }
-        $actualSignature = Get-MathMLTextSignature -MathML $embeddedMathML
-        if ([string]::IsNullOrWhiteSpace($actualSignature) -or $actualSignature -ne $expectedSignature) {
-            throw "MathML text signature mismatch: expected '$expectedSignature', got '$actualSignature'."
+        # Both backends get strict saved MathML/native-data validation after reopening.
+        # Direct creation additionally checks its content before saving; compatibility
+        # transfer is checked after the Word source closes and PowerPoint persists it.
+        if ($script:BackendUsed -eq 'native') {
+            $expectedSignature = Get-MathMLStructuralSignature -MathML ([string]$Equation.mathml)
+            $oleObject = $shape.OLEFormat.Object
+            $embeddedMathML = [MathTypeOleData]::GetMathML($oleObject)
+            if ($embeddedMathML -notmatch '<(?:[A-Za-z_][\w.-]*:)?math\b') {
+                throw 'Embedded MathType object did not expose a MathML root after silent conversion.'
+            }
+            if ($embeddedMathML.Contains([char]0xFFFD) -or $embeddedMathML -match '&#x0*FFFD;') {
+                throw 'Embedded MathType object contains a Unicode replacement character.'
+            }
+            $actualSignature = Get-MathMLStructuralSignature -MathML $embeddedMathML
+            if ([string]::IsNullOrWhiteSpace($actualSignature) -or $actualSignature -ne $expectedSignature) {
+                throw "MathML structure mismatch: expected '$expectedSignature', got '$actualSignature'."
+            }
         }
         if ($null -ne $Equation.height_points) {
             $shape.LockAspectRatio = -1
@@ -1447,9 +1491,12 @@ function Add-MathTypeEquationToSlide {
         $shape.Top = $Top
         $shape.Name = "MathType_$($Equation.id)"
         $shape.AlternativeText = "MathType equation: $($Equation.id)"
+        Save-MathTypeReference -Application 'powerpoint' -Shape $shape -Id ([string]$Equation.id) `
+            -SlideWidth $script:Presentation.PageSetup.SlideWidth -SlideHeight $script:Presentation.PageSetup.SlideHeight
         return $shape
     }
     catch {
+        Write-Log -Level ERROR -Message "PowerPoint insertion stage: $($_.ScriptStackTrace)"
         if ($null -ne $shape) { try { $shape.Delete() } catch {} }
         Release-ComObject $shape
         throw "Silent PowerPoint MathType OLE insertion failed for '$($Equation.id)': $($_.Exception.Message)"
@@ -1504,7 +1551,8 @@ function Invoke-RenderPptx {
     Assert-PresentationManifest -Manifest $manifest
 
     try {
-        Start-Word
+        $capability = Select-MathTypeBackend 'powerpoint'
+        if ($script:BackendUsed -eq 'word_bridge') { Start-Word }
         Start-PowerPoint -PresentationPath $input
         foreach ($equation in @($manifest.equations)) {
             $marker = Find-PresentationMarkerShape -Marker ([string]$equation.marker)
@@ -1515,11 +1563,14 @@ function Invoke-RenderPptx {
             Release-ComObject $marker.shape
             Release-ComObject $marker.slide
         }
+        # Release the Word source before reading the persisted PowerPoint objects.
+        Stop-Word
         $validation = Save-PresentationAtomically -Destination $output -Manifest $manifest
     }
     finally {
         Stop-PowerPoint
         Stop-Word
+        Stop-MathTypeNative
     }
     Write-JsonResult ([ordered]@{
         ok = $true
@@ -1528,6 +1579,13 @@ function Invoke-RenderPptx {
         output_path = $output
         equations = @($manifest.equations).Count
         object_type = 'Equation.DSMT4 floating OLE'
+        source_sha256 = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
+        manifest_sha256 = (Get-FileHash -LiteralPath $ManifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        backend_used = $script:BackendUsed
+        backend_fallback_reason = $script:BackendFallbackReason
+        native_capability = $capability
+        visual_review = 'pending'
+        reference_assets = @($script:ReferenceAssets)
         numbering_and_references = 'Not available through the MathType 7 PowerPoint integration.'
         validation = $validation
     })
@@ -1543,7 +1601,7 @@ function Get-PresentationValidationReport {
     $slideWidth = [double]$script:Presentation.PageSetup.SlideWidth
     $expectedSignatures = @{}
     foreach ($equation in @($Manifest.equations)) {
-        $expectedSignatures["MathType_$($equation.id)"] = Get-MathMLTextSignature -MathML ([string]$equation.mathml)
+        $expectedSignatures["MathType_$($equation.id)"] = Get-MathMLStructuralSignature -MathML ([string]$equation.mathml)
     }
     for ($slideIndex = 1; $slideIndex -le $script:Presentation.Slides.Count; $slideIndex++) {
         $slide = $script:Presentation.Slides.Item($slideIndex)
@@ -1554,14 +1612,17 @@ function Get-PresentationValidationReport {
             if ($progId -eq 'Equation.DSMT4') {
                 $mathTypeObjects++
                 $namedObjects += [string]$shape.Name
+                if ($shape.Type -ne 7) { $errors.Add("$($shape.Name) is linked rather than embedded.") }
+                if ($shape.Width -le 0 -or $shape.Height -le 0 -or
+                    [double]::IsNaN($shape.Width) -or [double]::IsNaN($shape.Height)) { $errors.Add("$($shape.Name) has invalid dimensions.") }
                 $centerError = [Math]::Abs(($shape.Left + ($shape.Width / 2)) - ($slideWidth / 2))
-                if ($centerError -gt 1.0) { $errors.Add("$($shape.Name) on slide $slideIndex is not horizontally centered.") }
+                if ($expectedSignatures.ContainsKey([string]$shape.Name) -and $centerError -gt 1.0) { $errors.Add("$($shape.Name) on slide $slideIndex is not horizontally centered.") }
                 if ($expectedSignatures.ContainsKey([string]$shape.Name)) {
                     $oleObject = $null
                     try {
                         $oleObject = $shape.OLEFormat.Object
                         $embeddedMathML = [MathTypeOleData]::GetMathML($oleObject)
-                        $actualSignature = Get-MathMLTextSignature -MathML $embeddedMathML
+                        $actualSignature = Get-MathMLStructuralSignature -MathML $embeddedMathML
                         if ($embeddedMathML.Contains([char]0xFFFD) -or $embeddedMathML -match '&#x0*FFFD;') {
                             $errors.Add("$($shape.Name) contains a Unicode replacement character.")
                         }
@@ -1595,6 +1656,18 @@ function Get-PresentationValidationReport {
         $errors.Add("Expected at least $(@($Manifest.equations).Count) MathType OLE objects; found $mathTypeObjects.")
     }
     if ($unresolvedMarkers.Count -gt 0) { $errors.Add('One or more PowerPoint equation markers remain unresolved.') }
+    $nativeRecords = Get-OfficeNativeRecords -Path ([string]$script:Presentation.FullName)
+    $expectedTex = @($Manifest.equations | ForEach-Object { ([string]$_.tex).Trim() })
+    foreach ($record in $nativeRecords) {
+        if ($record.tex -in $expectedTex -and ($record.untranslated -or $record.replacement_characters -gt 0)) {
+            $errors.Add("$($record.entry) contains untranslated TeX or replacement symbols in saved native data.")
+        }
+    }
+    foreach ($tex in $expectedTex) {
+        if (-not @($nativeRecords | Where-Object {$_.tex.Trim() -ceq $tex}).Count) {
+            $errors.Add('The saved presentation has no native MathType data for requested TeX: ' + $tex)
+        }
+    }
     return [ordered]@{
         ok = $errors.Count -eq 0
         action = 'validate-pptx'
@@ -1602,6 +1675,7 @@ function Get-PresentationValidationReport {
         counts = [ordered]@{ mathtype_objects = $mathTypeObjects; mathml_verified = $verifiedMathML }
         named_objects = $namedObjects
         unresolved_markers = $unresolvedMarkers
+        native_records = $nativeRecords
         errors = @($errors)
         warnings = @('PowerPoint equations are floating OLE objects; MathType-native Word numbering and references do not exist in PPTX.')
     }
@@ -1656,15 +1730,22 @@ function Invoke-Probe {
     try { $progId = (Get-ItemProperty -LiteralPath 'Registry::HKEY_CLASSES_ROOT\Equation.DSMT4').'(default)' } catch {}
     $wordVersion = $null
     $templateLoaded = $false
-    try {
-        Start-Word
-        $wordVersion = $script:Word.Version
-        foreach ($template in @($script:Word.Templates)) {
-            if ($template.Name -like 'MathType Commands*.dotm') { $templateLoaded = $true }
-            Release-ComObject $template
-        }
+    $wordRequired = $true
+    $nativeCapability = $null
+    if ($PowerPointRequired -or $VisioRequired) {
+        $nativeCapability = Select-MathTypeBackend $(if ($PowerPointRequired) {'powerpoint'} else {'visio'})
+        $wordRequired = $script:BackendUsed -eq 'word_bridge'
     }
-    finally { Stop-Word }
+    if ($wordRequired) {
+        try {
+            Start-Word
+            $wordVersion = $script:Word.Version
+            foreach ($template in @($script:Word.Templates)) {
+                if ($template.Name -like 'MathType Commands*.dotm') { $templateLoaded = $true }
+                Release-ComObject $template
+            }
+        } finally { Stop-Word }
+    }
     $powerPointVersion = $null
     $powerPointAddInLoaded = $false
     if ($PowerPointRequired) {
@@ -1703,7 +1784,8 @@ function Invoke-Probe {
     }
     $wordReady = $checks.windows -and $checks.word_com -and $checks.mathtype_executable -and $checks.mathtype_word_template -and $checks.mathtype_template_loaded -and $checks.equation_dsmt4_registered
     $powerPointReady = if ($PowerPointRequired) {
-        $wordReady -and $checks.powerpoint_com -and $checks.mathtype_powerpoint_addin_loaded
+        if ($wordRequired) { $wordReady -and $checks.powerpoint_com -and $checks.mathtype_powerpoint_addin_loaded }
+        else { $checks.powerpoint_com -and $checks.mathtype_executable -and $checks.equation_dsmt4_registered }
     }
     else { $null }
     $actionName = if ($PowerPointRequired) { 'probe-pptx' } elseif ($VisioRequired) { 'probe-visio' } else { 'probe' }
@@ -1716,13 +1798,17 @@ function Invoke-Probe {
             $checks['visio_com'] = $true
         } catch { $checks['visio_error'] = $_.Exception.Message }
         finally { Stop-Visio }
-        $ready = $wordReady -and $checks.visio_com
+        $ready = $checks.visio_com -and $(if ($wordRequired) {$wordReady} else {$checks.mathtype_executable -and $checks.equation_dsmt4_registered})
         $checks['visio_ready'] = $ready
     }
     Write-JsonResult ([ordered]@{
         ok = $ready
         action = $actionName
         word_ready = $wordReady
+        word_required = $wordRequired
+        backend_used = $(if ($PowerPointRequired -or $VisioRequired) {$script:BackendUsed} else {'word_toggle_tex'})
+        backend_fallback_reason = $script:BackendFallbackReason
+        native_capability = $nativeCapability
         powerpoint_ready = $powerPointReady
         checks = $checks
     })
@@ -2138,6 +2224,11 @@ function Invoke-Render {
         existing_references = $script:BaselineReferences
         number_format = '(1), (2), (3), ...'
         reference_mechanism = 'MathType-native GOTOBUTTON/REF fields'
+        backend_used = 'word_toggle_tex'
+        source_sha256 = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
+        manifest_sha256 = (Get-FileHash -LiteralPath $(if ($ValidationManifestPath) {$ValidationManifestPath} else {$ManifestPath}) -Algorithm SHA256).Hash.ToLowerInvariant()
+        reference_assets = @($script:ReferenceAssets)
+        visual_review = 'pending'
         line_spacing_changed_for = @($script:LineSpacingRepairs)
         row_height_changed_for = @($script:RowHeightRepairs)
         validation = $validation
@@ -2412,16 +2503,20 @@ function Invoke-Cleanup {
     if ($cleanup.current_run_remaining) { exit 4 }
 }
 
-$visioAction = $Action -in @('probe-visio', 'render-vsdx', 'validate-vsdx')
+. (Join-Path $PSScriptRoot 'mathtype-native.ps1')
+. (Join-Path $PSScriptRoot 'mathtype-preview.ps1')
+$visioAction = $Action -in @('probe-visio', 'render-vsdx', 'validate-vsdx', 'preview')
 if ($visioAction) { . (Join-Path $PSScriptRoot 'mathtype-visio.ps1') }
+if ($LoadOnly) { return }
 try {
-    if (@('render', 'render-pptx', 'render-vsdx', 'configure-defaults') -contains $Action) { Enter-BridgeLock }
+    if (@('render', 'render-pptx', 'render-vsdx', 'preview', 'configure-defaults') -contains $Action) { Enter-BridgeLock }
     switch ($Action) {
         'probe' { Invoke-Probe }
         'probe-pptx' { Invoke-Probe -PowerPointRequired }
         'probe-visio' { Invoke-Probe -VisioRequired }
         'render-vsdx' { Invoke-Visio }
         'validate-vsdx' { Invoke-Visio -ValidateOnly }
+        'preview' { Invoke-OfficePreview }
         'configure-defaults' { Invoke-ConfigureDefaults }
         'check-manifest' { Invoke-CheckManifest }
         'scan' { Invoke-Scan }
@@ -2440,6 +2535,7 @@ catch {
     exit 1
 }
 finally {
+    Stop-MathTypeNative
     if ($visioAction) { Stop-Visio }
     Stop-PowerPoint
     Stop-Word

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "qualified_environments": [
+    {
+      "application": "powerpoint",
+      "mathtype_version": "7.8.2.441",
+      "office_build": "16.0.20527.20150",
+      "process_bits": 64,
+      "library_sha256": "5d6c11c233349bf9d7b2608de63acaf773af7100cd4eedd5e3523a427a53258a",
+      "qualified": true,
+      "evidence": "tests/NATIVE-QUALIFICATION.md",
+      "qualified_on": "2026-11-30"
+    },
+    {
+      "application": "visio",
+      "mathtype_version": "7.8.2.441",
+      "office_build": "16.0.20527.20150",
+      "process_bits": 64,
+      "library_sha256": "5d6c11c233349bf9d7b2608de63acaf773af7100cd4eedd5e3523a427a53258a",
+      "qualified": true,
+      "evidence": "tests/NATIVE-QUALIFICATION.md",
+      "qualified_on": "2026-11-30"
+    }
+  ]
+}

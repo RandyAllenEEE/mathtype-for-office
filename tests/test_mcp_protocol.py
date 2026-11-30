@@ -82,6 +82,8 @@ class McpProtocolTests(unittest.TestCase):
                 "update_mathtype_word_fields",
                 "render_mathtype_powerpoint_presentation",
                 "validate_mathtype_powerpoint_presentation",
+                "preview_mathtype_office_document",
+                "record_mathtype_visual_review",
             },
         )
         for tool in tools:

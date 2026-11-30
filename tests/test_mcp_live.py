@@ -18,7 +18,7 @@ SERVER = ROOT / "scripts" / "mcp_server.py"
     "live Office test not requested",
 )
 class McpLiveSmokeTest(unittest.TestCase):
-    def test_probe_tool_calls_reach_word_and_powerpoint_bridges(self) -> None:
+    def test_probe_tool_calls_reach_all_three_office_bridges(self) -> None:
         process = subprocess.Popen(
             [sys.executable, str(SERVER)],
             stdin=subprocess.PIPE,
@@ -53,6 +53,12 @@ class McpLiveSmokeTest(unittest.TestCase):
                     "method": "tools/call",
                     "params": {"name": "probe_mathtype_powerpoint", "arguments": {}},
                 },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {"name": "probe_mathtype_visio", "arguments": {}},
+                },
             ]
             responses = []
             for request in requests:
@@ -68,10 +74,17 @@ class McpLiveSmokeTest(unittest.TestCase):
             self.assertFalse(powerpoint_result["isError"])
             self.assertTrue(powerpoint_result["structuredContent"]["ok"])
             self.assertTrue(powerpoint_result["structuredContent"]["checks"]["powerpoint_com"])
-            self.assertTrue(
-                powerpoint_result["structuredContent"]["checks"]["mathtype_powerpoint_addin_loaded"]
-            )
-            self.assertTrue(powerpoint_result["structuredContent"]["word_ready"])
+            for result in (powerpoint_result, responses[3]["result"]):
+                self.assertFalse(result["isError"])
+                content = result["structuredContent"]
+                self.assertTrue(content["ok"])
+                if content["word_required"]:
+                    self.assertTrue(content["word_ready"])
+                    self.assertEqual(content["backend_used"], "word_bridge")
+                else:
+                    self.assertEqual(content["backend_used"], "native")
+                    self.assertTrue(content["native_capability"]["qualified"])
+            self.assertTrue(responses[3]["result"]["structuredContent"]["checks"]["visio_com"])
         finally:
             if process.poll() is None:
                 process.terminate()

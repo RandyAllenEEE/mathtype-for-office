@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "equations": [
+    {"id":"symbol","marker":"{{MATH:symbol}}","tex":"x","mathml":"<math><mi>x</mi></math>"},
+    {"id":"scripts","marker":"{{MATH:scripts}}","tex":"x_{1}^{2}","mathml":"<math><msubsup><mi>x</mi><mn>1</mn><mn>2</mn></msubsup></math>"},
+    {"id":"fraction","marker":"{{MATH:fraction}}","tex":"\\frac{a+b}{c+d}","mathml":"<math><mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mrow><mi>c</mi><mo>+</mo><mi>d</mi></mrow></mfrac></math>"},
+    {"id":"root","marker":"{{MATH:root}}","tex":"\\sqrt{\\frac{a}{b}}","mathml":"<math><msqrt><mfrac><mi>a</mi><mi>b</mi></mfrac></msqrt></math>"},
+    {"id":"matrix","marker":"{{MATH:matrix}}","tex":"\\begin{matrix}a&b\\\\c&d\\end{matrix}","mathml":"<math><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable></math>"},
+    {"id":"bold_accent","marker":"{{MATH:bold_accent}}","tex":"\\boldsymbol{\\hat{x}}","mathml":"<math><mover accent=\"true\"><mi>x</mi><mo>^</mo></mover></math>"},
+    {"id":"multiline","marker":"{{MATH:multiline}}","tex":"\\begin{array}{c}a+b\\\\c+d\\end{array}","mathml":"<math><mtable><mtr><mtd><mi>a</mi><mo>+</mo><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi><mo>+</mo><mi>d</mi></mtd></mtr></mtable></math>"},
+    {"id":"sized_fraction","marker":"{{MATH:sized_fraction}}","tex":"\\frac{p}{q}","height_points":36,"mathml":"<math><mfrac><mi>p</mi><mi>q</mi></mfrac></math>"}
+  ]
+}

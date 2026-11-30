@@ -1,5 +1,11 @@
 # Test report
 
+## 1.6.0
+
+Date: 2026-11-30. Native PowerPoint and Visio qualification, Word compatibility,
+physical-scale previews, actual visual reviews and development-only interoperability
+results are recorded in [NATIVE-QUALIFICATION.md](NATIVE-QUALIFICATION.md).
+
 ## 1.4.3
 
 Date: 2026-11-08

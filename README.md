@@ -7,7 +7,7 @@ This fork preserves desktop MathType integration for Word and PowerPoint and add
 
 [繁體中文](README-zhTW.md)
 
-An installable AI Agent skill, Codex/Claude plugin, and MCP server for creating editable MathType 7 equations in Microsoft Word and PowerPoint. Word documents also support MathType-native equation numbering and dynamic cross-references.
+An installable AI Agent skill, Codex/Claude plugin, and MCP server for creating editable MathType 7 equations in Microsoft Word, PowerPoint and Visio. Word documents also support MathType-native equation numbering and dynamic cross-references.
 
 ## Silent AI-agent operation
 
@@ -19,21 +19,24 @@ When an AI agent edits Word, PowerPoint, or MathType content, it must operate si
 - Supports inline and centered display equations in DOCX.
 - Classifies raw manuscript expressions as inline, unnumbered display, numbered display, or dynamic reference after scanning the complete document; a read-only scan finds plain-text mathematics (including Word sub/superscripts), and a mark step turns reviewed spans into markers.
 - Inserts Word equation numbers such as `(1)` and dynamic MathType references.
-- Creates centered floating MathType equations in PowerPoint through a hidden Word conversion document.
+- Creates native MathType OLE equations directly in qualified PowerPoint/Visio environments, without Word or clipboard transfer; reports an explicit Word compatibility backend otherwise.
+- Exports native-host page and formula previews, compares pre-save/reopened appearance and records hash-bound visual review separately from structural checks.
 - Preserves the source Office file and validates the generated output.
 - Provides a portable cross-agent skill/plugin plus a local MCP server for Codex and Claude hosts; ChatGPT uses the same capability through a remote endpoint or Secure MCP Tunnel.
 
 ## Requirements
 
 - Windows 10 or 11.
-- Microsoft Word and PowerPoint desktop with COM automation.
-- Python 3 on `PATH`. The server uses only the standard library, so there is nothing to install with pip.
+- The target desktop Office application with COM automation. Word is also required by the compatibility backend.
+- Python 3 on `PATH`. Core automation uses the standard library; visual preview requires [optional imaging packages](requirements-visual.txt).
 - PowerShell 7 or later as `pwsh.exe`. When it is missing, the plugin installs PowerShell 7.6 LTS for the current user and tells you; see [PowerShell 7](#powershell-7).
 - Desktop **MathType for Windows** from the [MathType download page](https://mathtype.tw/download/).
 
-This project is developed and tested with **MathType-win-zh-7.11.1.462** (`ProductVersion 7.11.1.462`). Install **MathType for Windows**, not only **MathType Add-In for Microsoft 365**. The Microsoft 365 task-pane add-in does not provide the desktop OLE, Word template, PowerPoint add-in, and COM workflow used here.
+Install **MathType for Windows**, not only **MathType Add-In for Microsoft 365**. The Word compatibility backend was originally tested with **7.11.1.462**. Native qualification is specific to the host, MathType version, Office build and process bitness listed in [native-backends.json](config/native-backends.json); an exported DLL function alone does not qualify a backend. See [visual verification](skills/mathtype-for-office/references/visual-verification.md) for current checks and limitations.
 
 MathType and Microsoft Office are proprietary products and are not distributed by this repository.
+
+The original Word compatibility tests used the desktop installer `MathType-win-zh-7.11.1.462.exe`. Direct backends were separately verified with MathType `7.8.2.441`; see the [qualification evidence](tests/NATIVE-QUALIFICATION.md).
 
 ## Terminal compatibility
 
@@ -181,8 +184,15 @@ Detailed bilingual prose and typography rules are in the [academic equation styl
 |---|---|---|
 | Word `.docx` | Inline or centered display `Equation.DSMT4` OLE | MathType-native numbers and dynamic references |
 | PowerPoint `.pptx` | Centered floating `Equation.DSMT4` OLE created directly in PowerPoint | Word-style MathType numbering and references are not available in PowerPoint and are not imitated |
+| Visio `.vsdx` | Native-size floating `Equation.DSMT4` OLE at standalone marker positions | Word numbering/reference fields remain a Word feature |
 
-PowerPoint rendering keeps Word, PowerPoint, and MathType hidden and does not use mouse, keyboard, focus, `AppActivate`, or `SendKeys`. It briefly uses the Windows clipboard to transfer the converted OLE object, which replaces whatever the user had copied.
+PowerPoint and Visio accept `backend: "auto" | "native" | "word_bridge"`. Qualified native creation keeps the target host and MathType hidden and uses neither Word nor the clipboard. `auto` reports `backend_used` and any fallback reason; `native` refuses an unqualified environment. The compatibility backend creates the MathType object in hidden Word and explicitly pastes an embedded, non-linked OLE object. No backend uses mouse, keyboard, focus, `AppActivate`, or `SendKeys`.
+
+### Native preview and actual visual review
+
+After the final render, call `preview_mathtype_office_document` with absolute `document_path`, a new `review_dir`, the manifest, and the render's `render_report_path`. Install optional visual dependencies explicitly when needed: `python -m pip install -r requirements-visual.txt`. The server never installs these packages itself.
+
+The preview returns page PNGs, formula crops, before/after comparisons, native-data diagnostics and a `review.json`. Inspect the images, then call `record_mathtype_visual_review` with its source SHA-256 and complete page/formula coverage. `ok: true` from render is structural success; exported previews remain **pending** until reviewed. A changed document, manifest or image invalidates the old review. These are background native-host exports, not desktop screenshots. Cross-application copying is a development/release regression test, not part of every user render.
 
 ## Verify the installation
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dependency-free stdio MCP server for native MathType automation in Word and PowerPoint."""
+"""Standard-library MCP server for MathType in Word, PowerPoint and Visio; optional imaging tools."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from typing import Any, BinaryIO
 
 
 SERVER_NAME = "mathtype-for-office"
-SERVER_VERSION = "1.5.0"
+SERVER_VERSION = "1.6.0"
 # Absolute: main() leaves the folder the server was started in.
 SCRIPT_PATH = Path(__file__).resolve().with_name("mathtype-word.ps1")
 ENSURE_POWERSHELL_PATH = SCRIPT_PATH.with_name("ensure-pwsh.ps1")
@@ -45,7 +45,7 @@ POWERSHELL_VARIABLE = "MATHTYPE_WORD_POWERSHELL"
 # Path arguments the tools take. The server works in the temp folder, whatever folder the client started it in, so a
 # relative path would land somewhere the user does not expect.
 PATH_ARGUMENTS = ("input_path", "document_path", "presentation_path", "drawing_path", "output_path", "manifest_path",
-                  "validation_manifest_path", "candidates_path", "marks_path")
+                  "validation_manifest_path", "candidates_path", "marks_path", "review_dir", "render_report_path", "report_path")
 _END_OF_INPUT = object()
 MAX_MESSAGE_BYTES = 64 * 1024 * 1024  # a Content-Length beyond this is a framing error, not a message
 POWERSHELL_INSTALL_FOLDER = r"%USERPROFILE%\.mathtype-for-word\PowerShell"  # ensure-pwsh.ps1's default InstallRoot
@@ -397,6 +397,39 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False},
     },
 ]
+
+
+for _tool in TOOLS:
+    if _tool["name"] in {"probe_mathtype_powerpoint", "probe_mathtype_visio", "render_mathtype_powerpoint_presentation", "render_mathtype_visio_drawing"}:
+        _tool["inputSchema"]["properties"]["backend"] = {
+            "type": "string", "enum": ["auto", "native", "word_bridge"], "default": "auto",
+            "description": "Prefer qualified silent direct native OLE creation; report fallback to Word. native refuses unqualified environments."
+        }
+
+TOOLS.extend([
+    {
+        "name": "preview_mathtype_office_document",
+        "description": "Export saved DOCX/PPTX/VSDX through its native hidden Office host, prepare page/formula/comparison PNGs, and run local image checks. Does not edit the source. Visual review remains pending until the images are actually inspected and recorded. Requires optional requirements-visual.txt dependencies; never installs them.",
+        "inputSchema": {"type": "object", "properties": {
+            "document_path": {"type": "string", "description": "Absolute DOCX/PPTX/VSDX path."},
+            "review_dir": {"type": "string", "description": "Absolute, new directory for preview evidence."},
+            "manifest_path": {"type": "string"}, "render_report_path": {"type": "string", "description": "render_report_path from render, for pre-save comparison."}
+        }, "required": ["document_path", "review_dir"], "additionalProperties": False},
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
+    },
+    {
+        "name": "record_mathtype_visual_review",
+        "description": "Record actual inspection of all native-host page and formula previews. Binds the verdict to unchanged document, manifest and image hashes; cannot pass automatic failures or incomplete coverage. Edits only the review report, never the Office document.",
+        "inputSchema": {"type": "object", "properties": {
+            "report_path": {"type": "string"}, "source_sha256": {"type": "string"},
+            "verdict": {"type": "string", "enum": ["passed", "failed"]},
+            "reviewed_pages": {"type": "array", "items": {"type": "integer"}},
+            "reviewed_equations": {"type": "array", "items": {"type": "string"}},
+            "issues": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "message": {"type": "string"}}, "required": ["message"]}}
+        }, "required": ["report_path", "source_sha256", "verdict", "reviewed_pages", "reviewed_equations"], "additionalProperties": False},
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
+    }
+])
 
 
 def _log(message: str) -> None:
@@ -825,6 +858,7 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
         "validation_manifest_path": "-ValidationManifestPath",
         "candidates_path": "-OutputPath",
         "marks_path": "-MarksPath",
+        "backend": "-Backend",
     }
     for key, switch in mapping.items():
         value = arguments.get(key)
@@ -843,7 +877,7 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
     effective_timeout = max(timeout or 0, _default_timeout())
     word_pids_before = _process_pids("WINWORD.EXE")
     power_point_pids_before = _process_pids("POWERPNT.EXE")
-    uses_visio = action in ("render-vsdx", "validate-vsdx", "probe-visio")
+    uses_visio = action in ("render-vsdx", "validate-vsdx", "probe-visio", "preview")
     visio_pids_before = _process_pids("VISIO.EXE") if uses_visio else set()
     try:
         completed = _run_bridge(command, effective_timeout)
@@ -933,7 +967,7 @@ def _render_word(arguments: dict[str, Any]) -> dict[str, Any]:
 def _refuse_during_render_job(action: str) -> dict[str, Any] | None:
     """A render job releases the bridge lock between chunks; another editing action taking it there would make
     the next chunk time out on the lock and fail the job."""
-    if action not in ("render-pptx", "render-vsdx", "configure-defaults"):
+    if action not in ("render-pptx", "render-vsdx", "preview", "configure-defaults"):
         return None
     import mathtype_batch
 
@@ -946,8 +980,25 @@ def _refuse_during_render_job(action: str) -> dict[str, Any] | None:
 
 def _render_status(arguments: dict[str, Any]) -> dict[str, Any]:
     import mathtype_batch
+    result = mathtype_batch.status(str(arguments["output_path"]), bool(arguments.get("cleanup")))
+    if isinstance(result.get("result"), dict):
+        from office_visual import attach_render_evidence
+        result["result"] = attach_render_evidence(result["result"])
+        if not result["result"].get("ok", True):
+            result["ok"] = False
+            result["error"] = result["result"].get("error", "The completed output no longer has valid evidence.")
+    return result
 
-    return mathtype_batch.status(str(arguments["output_path"]), bool(arguments.get("cleanup")))
+
+def _preview_office(arguments: dict[str, Any]) -> dict[str, Any]:
+    from office_visual import preview
+    refusal = _refuse_during_render_job("preview")
+    return refusal or preview(bridge=_invoke_bridge, **arguments)
+
+
+def _record_review(arguments: dict[str, Any]) -> dict[str, Any]:
+    from office_visual import record_review
+    return record_review(**arguments)
 
 
 def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -965,11 +1016,12 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         "render_mathtype_powerpoint_presentation": "render-pptx",
         "validate_mathtype_powerpoint_presentation": "validate-pptx",
     }
-    local = {"render_mathtype_word_document": _render_word, "get_mathtype_render_status": _render_status}
+    local = {"render_mathtype_word_document": _render_word, "get_mathtype_render_status": _render_status,
+             "preview_mathtype_office_document": _preview_office, "record_mathtype_visual_review": _record_review}
     if name not in local and name not in actions:
         raise ValueError(f"Unknown tool: {name}")
     relative = [key for key in PATH_ARGUMENTS if arguments.get(key) and not Path(str(arguments[key])).is_absolute()]
-    missing_powershell = None if relative or name == "get_mathtype_render_status" else _ensure_powershell()
+    missing_powershell = None if relative or name in ("get_mathtype_render_status", "record_mathtype_visual_review") else _ensure_powershell()
     if relative:
         result = {"ok": False, "error": f"Pass absolute paths (with a drive letter or UNC prefix): {', '.join(relative)}."}
     elif missing_powershell is not None:
@@ -977,11 +1029,17 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     elif name in local:
         try:
             result = local[name](arguments)
-        except (KeyError, TypeError, ValueError) as exc:  # bad arguments or a local failure: a tool error, not a protocol one
+        except (KeyError, TypeError, ValueError, OSError, RuntimeError) as exc:
             _log(traceback.format_exc())
             result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
     else:
         result = _refuse_during_render_job(actions[name]) or _invoke_bridge(actions[name], arguments)
+    if name.startswith("render_mathtype_"):
+        from office_visual import attach_render_evidence
+        result = attach_render_evidence(result)
+    if name.startswith("probe_mathtype_"):
+        from office_visual import dependencies
+        result["visual_dependencies"] = dependencies()
     if _powershell_install["notice"]:
         result["notice"] = _powershell_install["notice"]
         _powershell_install["notice"] = None  # told once; the agent relays it to the user

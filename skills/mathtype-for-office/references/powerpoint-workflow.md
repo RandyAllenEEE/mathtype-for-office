@@ -2,11 +2,11 @@
 
 ## Supported result
 
-Create editable `Equation.DSMT4` OLE equations in `.pptx` without showing Word, PowerPoint, or MathType. Hidden Word converts one-line TeX through MathType's `MTCommand_TeXToggle`; the bridge copies the resulting OLE object into a windowless PowerPoint presentation and verifies its MathML against the manifest. MathType 7 inserts external objects as floating shapes because PowerPoint does not support inline external objects.
+Create editable `Equation.DSMT4` OLE equations in `.pptx` without showing an editor. `backend: "auto"` selects a qualified native backend that creates the object in PowerPoint and writes TeX through the MathType API, without Word or clipboard transfer. An unqualified environment reports its `word_bridge` fallback; that backend uses hidden Word Toggle TeX and explicit non-linked OLE paste. `backend: "native"` refuses fallback. Formula validation preserves MathML template structure, including fractions and scripts.
 
 MathType's Word-only `MTPlaceRef`, `SEQ MTEqn`, `MTReference`, and `GOTOBUTTON/REF` workflow does not exist in PowerPoint. Do not emulate it with typed equation numbers or fake hyperlinks.
 
-This is silent COM/OLE automation. Word, PowerPoint, and MathType remain hidden, and the bridge does not use mouse, keyboard, focus, `AppActivate`, or `SendKeys`. It briefly uses the Windows clipboard to transfer the OLE object, which replaces whatever the user had copied, then validates the returned MathML before saving the PPTX.
+This is silent COM/OLE automation. Only the compatibility backend uses the clipboard. After structural validation, complete [visual verification](visual-verification.md) on every output slide and requested formula crop; record the verdict against the unchanged document and image hashes.
 
 PowerPoint runs as a single instance, so the bridge attaches to the user's PowerPoint when it is already open. It refuses a presentation the user already has open, closes only its own presentation, and leaves PowerPoint running; it quits only an instance it launched itself that holds no other presentation.
 
@@ -31,7 +31,7 @@ Rules:
 - Use unique stable ASCII IDs.
 - Supply one-line MathType-compatible `tex` for silent creation and one complete Presentation MathML `<math>` element for independent validation. Verify that both encode the same operators, scripts, fractions, radicals, accents, and identifiers.
 - Put each marker alone in one top-level text box. Grouped markers and markers embedded in prose are rejected.
-- Omit `height_points` or set it to `null` to keep the native size of the pasted MathType object. Set it between 12 and 200 only when a specific height is requested.
+- Omit `height_points` or set it to `null` to keep the native size of the MathType object. Set it between 12 and 200 only when a specific height is requested.
 - Keep descriptive prose in separate text boxes above and below the marker.
 
 ## Direct bridge commands

@@ -406,11 +406,14 @@ def _run_chunks(
                 f"{progress['references_done']}/{len(references)} references)."
             )
             if not final:
+                progress["reference_assets"] = [*job.state.get("reference_assets", []), *result.get("reference_assets", [])]
                 job.save(**progress)  # commit
                 checkpoint.unlink(missing_ok=True)
                 continue
             summary = {
                 **result,
+                "source_sha256": _sha256(output),
+                "manifest_sha256": _sha256(manifest_file),
                 "input_path": str(source),
                 "equations": len(manifest["equations"]),
                 "numbered_equations": sum(1 for equation in manifest["equations"] if equation.get("numbered")),
@@ -419,6 +422,7 @@ def _run_chunks(
                 "chunks": len(job.state["chunks"]),
                 "retries": job.state["retries"],
                 "timeouts": job.state.get("timeouts", []),
+                "reference_assets": [*job.state.get("reference_assets", []), *result.get("reference_assets", [])],
             }
             job.save(
                 **progress,

@@ -17,7 +17,7 @@ try {
     $probeOutput = & pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $bridge -Action probe-pptx
     $probe = $probeOutput | Select-Object -Last 1 | ConvertFrom-Json
     if (-not $probe.ok) { throw "PowerPoint probe failed: $($probe.error)" }
-    if (-not $probe.word_ready) { throw 'probe-pptx requires hidden Word conversion readiness.' }
+    if ($probe.word_required -and -not $probe.word_ready) { throw 'The selected word_bridge backend requires hidden Word conversion readiness.' }
 
     $renderOutput = & pwsh.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $bridge `
         -Action render-pptx -InputPath $inputPath -OutputPath $outputPath -ManifestPath $manifestPath

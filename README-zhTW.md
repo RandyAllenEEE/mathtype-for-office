@@ -1,11 +1,11 @@
-# MathType for Word 與 PowerPoint
+# MathType for Office
 
 這個 fork 支援 Word、PowerPoint 和 Visio VSDX。Visio 以可編輯的 MathType OLE 取代獨立標記圖形，請參閱 [Visio 工作流程](skills/mathtype-for-office/references/visio-workflow.md)。本分支從 Windows Equation.DSMT4 COM 註冊讀取 MathType 的安裝位置。
 
 
 [English](README.md)
 
-可安裝的 AI Agent skill、Codex/Claude plugin 與 MCP server，用於在 Microsoft Word 與 PowerPoint 建立可編輯的 MathType 7 公式；Word 文件另支援 MathType 原生公式編號與動態交叉引用。
+可安裝的 AI Agent skill、Codex/Claude plugin 與 MCP server，用於在 Microsoft Word、PowerPoint 與 Visio 建立可編輯的 MathType 7 公式；Word 文件另支援 MathType 原生公式編號與動態交叉引用。
 
 ## AI Agent 靜默操作
 
@@ -17,19 +17,22 @@ AI Agent 編輯 Word、PowerPoint 或 MathType 內容時，必須在背景靜默
 - 支援 DOCX 行內公式與置中的獨立公式。
 - 掃描完整文章後，自動將原稿中的數學內容分類為行內公式、未編號獨立公式、編號獨立公式或動態引用；唯讀掃描可找出純文字數學（含 Word 上下標格式），標記步驟再把審閱後的片段換成標記。
 - 插入 `(1)` 等 Word MathType 原生編號及動態引用。
-- 透過隱藏的 Word 轉換文件，在 PowerPoint 建立置中的浮動 MathType 公式。
+- 優先在通過驗證的 PowerPoint／Visio 環境直接建立原生 MathType OLE，不經過 Word 或剪貼簿；使用相容後端時明確回報原因。
+- 背景匯出原生軟體的整頁與公式預覽，比較儲存前後外觀，並獨立記錄綁定雜湊的視覺審閱結果。
 - 保留來源 Office 檔案並驗證輸出成品。
 - 提供 Codex、Claude Code、Claude Desktop 與 ChatGPT Desktop 可使用的跨 Agent skill/plugin；本機 MCP server 可直接供 Codex 與 Claude 使用，ChatGPT 須透過 remote endpoint 或 Secure MCP Tunnel。
 
 ## 系統需求
 
 - Windows 10 或 11。
-- 支援 COM automation 的 Microsoft Word 與 PowerPoint 桌面版。
-- `PATH` 中可使用 Python 3。伺服器只用標準函式庫，不需以 pip 安裝任何套件。
+- 支援 COM automation 的目標 Office 桌面軟體；相容後端另需 Word。
+- `PATH` 中可使用 Python 3。核心自動化只用標準函式庫；視覺預覽需要 [選用影像套件](requirements-visual.txt)。
 - 可使用 `pwsh.exe` 的 PowerShell 7 以上版本。若尚未安裝，plugin 會為目前使用者安裝 PowerShell 7.6 LTS 並告知，參閱 [PowerShell 7](#powershell-7)。
 - 從 [MathType 下載頁面](https://mathtype.tw/download/)安裝桌面版 **MathType for Windows**。
 
-本專案以 **MathType-win-zh-7.11.1.462** 開發與驗證，其 `ProductVersion` 為 `7.11.1.462`。請安裝 **MathType for Windows**，不可只安裝 **MathType Add-In for Microsoft 365**。Microsoft 365 工作窗格外掛不具備本工具使用的桌面 OLE、Word template、PowerPoint add-in 與 COM 工作流。
+請安裝 **MathType for Windows**，不可只安裝 **MathType Add-In for Microsoft 365**。Word 相容後端原以 **7.11.1.462** 驗證；直接建立後端依軟體、MathType 版本、Office build 與程序位元數分別認證，詳見 [native-backends.json](config/native-backends.json)。DLL 函式存在不等於此環境已通過認證。
+
+原 Word 相容測試使用桌面安裝包 `MathType-win-zh-7.11.1.462.exe`。直接後端另以本機 MathType `7.8.2.441` 驗證，詳見 [驗證證據](tests/NATIVE-QUALIFICATION.md)。
 
 MathType 與 Microsoft Office 為專有產品，本 repository 不包含其安裝程式或授權。
 
@@ -180,7 +183,13 @@ ChatGPT 無法直接連接本專案隨附的本機 stdio MCP 命令；必須建�
 | Word `.docx` | 行內或置中的獨立 `Equation.DSMT4` OLE | MathType 原生編號與動態引用 |
 | PowerPoint `.pptx` | 直接在 PowerPoint 建立的置中浮動 `Equation.DSMT4` OLE | PowerPoint 不具備 Word 的 MathType 編號引用機制，本工具不以手打內容假冒 |
 
-PowerPoint 轉換會保持 Word、PowerPoint 與 MathType 隱藏，不使用滑鼠、鍵盤、焦點、`AppActivate` 或 `SendKeys`；轉移已轉換的 OLE 物件時會短暫使用 Windows 剪貼簿，並覆蓋使用者原本複製的內容。
+PowerPoint 和 Visio 可指定 `backend: "auto" | "native" | "word_bridge"`。認證通過的直接建立後端不需要 Word 或剪貼簿；`auto` 明確回報實際後端及回退原因，`native` 在未認證環境直接拒絕。相容後端使用隱藏 Word，並明確以非連結的 OLE 格式貼入。全部後端保持背景執行，不使用滑鼠、鍵盤、焦點、`AppActivate` 或 `SendKeys`。
+
+### 背景預覽與實際視覺審閱
+
+最後一次渲染完成後，以 `preview_mathtype_office_document` 匯出整頁、公式局部及儲存前後對照圖。需要的選用套件可明確安裝：`python -m pip install -r requirements-visual.txt`；server 不會自動安裝。
+
+實際閱讀圖片後，呼叫 `record_mathtype_visual_review` 記錄已檢查的全部頁面、公式及來源 SHA-256。渲染的 `ok: true` 代表結構驗證，預覽匯出後仍是待審閱；文件、清單或圖片改變後舊審閱失效。這些是背景原生匯出，不是桌面螢幕截圖。跨軟體試貼只在開發與發版回歸執行，不在每次使用者渲染時執行。完整流程見 [視覺驗證](skills/mathtype-for-office/references/visual-verification.md)。
 
 ## 驗證安裝
 

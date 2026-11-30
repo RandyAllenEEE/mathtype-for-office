@@ -4,7 +4,7 @@ description: 在 Word DOCX、PowerPoint PPTX 和 Visio VSDX 中创建、替换�
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.5.0
+  version: 1.6.0
 ---
 
 # MathType for Office
@@ -62,8 +62,8 @@ Word 任务先用 `probe_mathtype_word`，PPT 任务先用 `probe_mathtype_power
 5. Use [academic-equation-style.md](references/academic-equation-style.md) for symbol roles, placement and typography. Apply its prose and definition patterns when authoring or revising prose is in scope. For a conversion, preserve the author's symbols, wording and established physical units.
 6. Call `render_mathtype_word_document`. Do not edit the same DOCX concurrently in Word. Manifests whose equations plus references exceed `batch_size` (default 40) render in fresh Word sessions with checkpoints; a foreground render runs all of them in one tool call, which can outlast the client's time limit (Codex: 1200 s with the plugin), so for such manifests pass `background: true` and poll `get_mathtype_render_status` while its status is `queued` or `running`, and stop on any other status. On `interrupted`, call render again with the same paths (and `background: true` again) to resume from the last checkpoint. On `failed`, read `error` first: a bad marker, TeX, or validation result needs a corrected manifest or document, which starts the job over.
 7. Read the render result's `validation` (for a background job, `result.validation` from `get_mathtype_render_status` once it is `completed`). The bridge validates the saved file against the whole manifest before it publishes the output, so a successful render already carries the `ok: true` report; do not call `validate_mathtype_word_document` again for it. Require `ok: true` for the manifest rendered. When the user intentionally leaves other Word markers for a later pass, `partial_manifest: true` permits those unrelated placeholders. Its own targets must resolve. Report the portion actually validated. Call the validate tool only to re-check a document changed later, with the same manifest and the render's `existing_number_fields` and `existing_references`.
-8. Validation reads every saved equation and rejects one whose TeX MathType did not translate (red literal text) or whose symbol it could not map (a diamond), naming the equation and its TeX, and for red text the untranslated command. For complex fractions, matrices, accents, or nested scripts, still open/render the result and visually inspect the layout. Structural checks cannot prove typographic correctness.
-9. Report the output path, counts, native number/reference mechanism, validation result, and any limitations.
+8. Validation reads every saved equation and rejects untranslated TeX or unmapped symbols. Complete the [visual verification workflow](references/visual-verification.md) on the final output, including all output pages and the requested formula crops. A render's `ok: true` means structural validation, not completed visual review.
+9. Report the output path, counts, native fields, automatic checks and recorded visual verdict separately. A batched Word job needs one preview after its final chunk, not a preview for every checkpoint.
 
 ## PowerPoint equation creation and replacement
 
@@ -71,8 +71,8 @@ Word 任务先用 `probe_mathtype_word`，PPT 任务先用 `probe_mathtype_power
 2. Call `probe_mathtype_powerpoint` once per task. Stop and report the exact failed check when `powerpoint_ready` is false.
 3. Put each `{{MATH:id}}` marker alone in a top-level, ungrouped text box. The result is a floating OLE object centered on the slide. Check for overlap with figures and columns in the supplied template.
 4. Create a presentation schema v1 manifest, apply [academic-equation-style.md](references/academic-equation-style.md), and read [powerpoint-workflow.md](references/powerpoint-workflow.md).
-5. Call `render_mathtype_powerpoint_presentation`. Its result carries the validation of the saved presentation, which must be `ok: true`; call `validate_mathtype_powerpoint_presentation` only to re-check a presentation changed later.
-6. Render every output slide and inspect the full-size image. Structural OLE checks do not prove legibility or absence of overlap.
+5. Call `render_mathtype_powerpoint_presentation` with `backend: "auto"`. A qualified native backend creates and fills each object directly in PowerPoint. Read `backend_used` and `backend_fallback_reason`; `word_bridge` uses hidden Word and explicit non-linked OLE paste. `backend: "native"` refuses unqualified environments. Structural validation must pass.
+6. Complete [visual verification](references/visual-verification.md): inspect every output slide and every requested formula crop, then record the hash-bound verdict.
 7. Report that the result contains editable floating MathType OLE objects and that Word-style dynamic numbering/references are unavailable in PPTX.
 
 ## Visio drawing workflow
@@ -97,6 +97,8 @@ Use the bundled local MCP server when available:
 - `probe_mathtype_visio`: check Visio and MathType prerequisites.
 - `render_mathtype_visio_drawing`: render a separate editable VSDX.
 - `validate_mathtype_visio_drawing`: verify saved embedded equations.
+- `preview_mathtype_office_document`: reopen DOCX/PPTX/VSDX in its native hidden host and export page/formula/comparison images; automatic checks leave visual review pending.
+- `record_mathtype_visual_review`: record actual image inspection with document, manifest and image hashes and complete page/formula coverage.
 
 If MCP is unavailable, run the same bridge and job runner directly from the plugin root. Render through the job runner, which batches, checkpoints, and resumes exactly like `render_mathtype_word_document`; run the same `render` command again to resume:
 
@@ -163,8 +165,8 @@ The screenshot-level workflow also includes symbol palettes, equation browsing, 
 
 - Use desktop **MathType for Windows**, not the Microsoft 365 task-pane add-in.
 - Treat every PowerPoint equation as a floating object; there is no inline OLE placement.
-- Keep Word, PowerPoint, and MathType hidden. The bridge uses hidden Word conversion and briefly transfers the OLE object through the Windows clipboard, replacing what the user had copied, without mouse, keyboard, focus, `AppActivate`, or `SendKeys`.
-- Do not open Word yourself for a PPTX job. `render_mathtype_powerpoint_presentation` launches one hidden Word conversion instance owned by the bridge; after the job, the set of `WINWORD` process IDs must return to its pre-job baseline.
+- Keep Word, PowerPoint, and MathType hidden. Qualified native PPTX rendering uses neither Word nor the clipboard. An explicitly reported `word_bridge` fallback uses hidden Word conversion and transfers only the native OLE object, replacing clipboard contents.
+- Do not launch Word yourself for a PPTX job. The bridge owns any conversion session needed by its selected backend; the pre-job Word process baseline must remain intact.
 - Ask the user to save and close a presentation they have open before rendering or validating it; the bridge refuses a presentation that is already open in PowerPoint.
 - Do not promise MathType-native PowerPoint equation numbering or cross-references. Keep those features in Word, or ask the user to accept a clearly labeled static slide annotation.
 - Do not rasterize equations. A valid PPTX output retains `Equation.DSMT4` and opens in desktop MathType when edited.
@@ -202,3 +204,4 @@ Treat any of these as a failed deliverable:
 - Errors, recovery, and fallback boundary: [troubleshooting.md](references/troubleshooting.md)
 - MathType ribbon capability matrix and guarded interactive commands: [advanced-ribbon-operations.md](references/advanced-ribbon-operations.md)
 - PowerPoint manifest, floating-object workflow, and validation: [powerpoint-workflow.md](references/powerpoint-workflow.md)
+- Every final Office deliverable, automatic image checks and actual review recording: [visual-verification.md](references/visual-verification.md)
