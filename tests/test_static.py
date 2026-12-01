@@ -107,22 +107,23 @@ class StaticContractTests(unittest.TestCase):
         self.assertEqual(manifest["mcpServers"], "./.codex-mcp.json")
         self.assertLessEqual(len(manifest["interface"]["defaultPrompt"]), 3)  # Codex drops the rest and warns
         codex = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-office"]
-        self.assertEqual((codex["command"], codex["args"], codex["cwd"]), ("python", ["scripts/mcp_server.py"], "."))
+        self.assertEqual((codex["command"], codex["args"][-2:], codex["cwd"]),
+                         ("powershell.exe", ["-File", "scripts/run-mcp.ps1"], "."))
         self.assertNotIn("${", json.dumps(codex))
         self.assertGreater(codex["tool_timeout_sec"], 300)  # Codex's default; one render session can run longer
         server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8") + (ROOT / "scripts" / "office_runtime.py").read_text(encoding="utf-8")
+        launcher = (ROOT / "scripts" / "run-mcp.ps1").read_text(encoding="utf-8")
         for name in codex["env_vars"]:  # Codex forwards only whitelisted and listed variables
-            self.assertIn(name, server + (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8"))
+            self.assertIn(name, launcher + server + (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8"))
         # Codex passes MCP servers only a whitelist of environment variables, without OS.
         self.assertNotIn("$env:OS", (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8"))
 
     def test_server_starts_without_powershell_7_and_bridge_requires_it(self) -> None:
-        # The server starts without PowerShell 7 and can install it: the plugin launches it through Windows
-        # PowerShell 5.1, which ships with Windows, inline because an execution policy can refuse script files.
-        for name, command in ((".mcp.json", "powershell.exe"), (".codex-mcp.json", "python")):
+        # Both plugin manifests launch through Windows PowerShell 5.1 so the server can start without 7.
+        for name in (".mcp.json", ".codex-mcp.json"):
             server = json.loads((ROOT / name).read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-office"]
-            self.assertEqual(server["command"], command, name)
-            self.assertNotIn("-File", server["args"], name)
+            self.assertEqual(server["command"], "powershell.exe", name)
+            self.assertIn("run-mcp.ps1", " ".join(server["args"]), name)
         bridge = (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8")
         self.assertTrue(bridge.startswith("#Requires -Version 7.0\n"))
         windows_powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"

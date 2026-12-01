@@ -1,13 +1,20 @@
 {
   "mcpServers": {
     "mathtype-for-office": {
-      "command": "python",
+      "command": "powershell.exe",
       "args": [
-        "scripts/mcp_server.py"
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "scripts/run-mcp.ps1"
       ],
       "cwd": ".",
       "tool_timeout_sec": 1200,
       "env_vars": [
+        "MATHTYPE_OFFICE_PYTHON",
         "MATHTYPE_WORD_POWERSHELL",
         "MATHTYPE_OFFICE_TIMEOUT_SECONDS",
         "MATHTYPE_WORD_TIMEOUT_SECONDS",

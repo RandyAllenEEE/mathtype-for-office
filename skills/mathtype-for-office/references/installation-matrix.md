@@ -140,3 +140,9 @@ The complete plugin registers four implicitly discoverable skills (`mathtype-for
 The original `dist/mathtype-for-office.skill` remains the portable compatibility package. Its root routes to complete internal Word/PowerPoint/Visio references even when the three specialist skills are absent; all original CLI examples are retained. A portable skill alone does not install the Office runtime: retain the existing full-plugin/runtime registration steps above. Prefer the full plugin for automatic specialist discovery.
 
 After upgrade, separately verify installed revision/version, four discovered skill entrypoints, a real MCP handshake listing 19 tools, and actual calls to the three new tools. If a running host still caches an old skill/tool list, distinguish this from successful file installation and verify the refreshed host before claiming activation. Preserve existing plugins, settings and user Office sessions.
+
+## Windows MCP launcher
+
+Codex and Claude Code use `scripts/run-mcp.ps1` under Windows PowerShell 5.1. The launcher resolves an installed Python 3.8+ executable from `PATH` or the Windows Python registry. To choose a particular installation or environment, set `MATHTYPE_OFFICE_PYTHON` to its absolute executable path. Codex's plugin configuration forwards this setting to the launcher. Install optional imaging dependencies with the selected interpreter.
+
+For a manual registration that uses the same interpreter discovery, use `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<REPO_ROOT>\scripts\run-mcp.ps1"` as the server command. Use an absolute path to the launcher. When running the server directly, supply the absolute paths to both Python and `mcp_server.py`.

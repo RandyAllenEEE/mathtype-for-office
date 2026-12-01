@@ -28,7 +28,7 @@ When an AI agent edits Word, PowerPoint, or MathType content, it must operate si
 
 - Windows 10 or 11.
 - The target desktop Office application with COM automation. Word is also required by the compatibility backend.
-- Python 3 on `PATH`. Core automation uses the standard library; visual preview requires [optional imaging packages](requirements-visual.txt).
+- Installed Python 3.8 or later. The plugin launcher can find a real executable on `PATH` or a registered Windows installation. Core automation uses the standard library. Visual preview requires [optional imaging packages](requirements-visual.txt).
 - PowerShell 7 or later as `pwsh.exe`. When it is missing, the plugin installs PowerShell 7.6 LTS for the current user and tells you; see [PowerShell 7](#powershell-7).
 - Desktop **MathType for Windows** from the [MathType download page](https://mathtype.tw/download/).
 
@@ -59,7 +59,9 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File scripts/mathtype-word.ps1 -Act
 
 ### PowerShell 7
 
-The MCP server is a Python program, and no PowerShell 7 is needed to start it: Claude Code's plugin launch command runs under Windows PowerShell 5.1 (`powershell.exe`), which every supported Windows has, and the Codex plugin and the hand registrations below start `python` directly. The bridge runs in PowerShell 7. When no PowerShell 7 exists, the first tool call that needs it installs PowerShell 7.6.6 (LTS) for the current user and tells you what it installed:
+Codex and Claude Code launch the Python MCP server through Windows PowerShell 5.1 (`powershell.exe`). The shared launcher prefers a real Python executable on `PATH` and can also find registered Windows installations. Set `MATHTYPE_OFFICE_PYTHON` to an absolute `python.exe` path to choose a specific runtime. Install the optional imaging packages into that same runtime. For manual registration, use the absolute launcher path or the absolute interpreter and server paths. [Windows launcher details](skills/mathtype-for-office/references/installation-matrix.md#windows-mcp-launcher)
+
+The Office bridge runs in PowerShell 7. When no PowerShell 7 exists, the first tool call that needs it installs PowerShell 7.6.6 (LTS) for the current user and tells you what it installed:
 
 - The official ZIP release of PowerShell from GitHub, accepted only when its SHA-256 matches the hash pinned in `scripts/ensure-pwsh.ps1` and `pwsh.exe` is validly signed by Microsoft.
 - Installed into `%USERPROFILE%\.mathtype-for-word\PowerShell\<version>`. No administrator rights, prompt, PATH change, or registry change; only this plugin uses it, and deleting the folder removes it. It is updated only with a new release of this plugin.
@@ -103,7 +105,7 @@ To upgrade, run `codex plugin marketplace upgrade mathtype-for-office` and then 
 To register the parts by hand instead, copy `skills/mathtype-for-office` to `%USERPROFILE%\.codex\skills\mathtype-for-office` or `%USERPROFILE%\.agents\skills\mathtype-for-office`, then register the server:
 
 ```console
-codex mcp add mathtype-for-office -- python "<REPO_ROOT>\scripts\mcp_server.py"
+codex mcp add mathtype-for-office -- powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<REPO_ROOT>\scripts\run-mcp.ps1"
 codex mcp get mathtype-for-office
 ```
 
@@ -116,7 +118,7 @@ tool_timeout_sec = 1200
 
 Codex passes MCP servers only a fixed set of environment variables. To change `MATHTYPE_OFFICE_TIMEOUT_SECONDS` or another `MATHTYPE_*` setting, list it in `env_vars` in the same entry.
 
-Use the plugin or the hand registration, not both: a server registered with `codex mcp add` under the same name takes precedence over the plugin's server. The plugin forwards `MATHTYPE_WORD_POWERSHELL`, `MATHTYPE_OFFICE_TIMEOUT_SECONDS` (or its 1.3.0 name `MATHTYPE_WORD_TIMEOUT_SECONDS`) and `MATHTYPE_BRIDGE_LOCK_WAIT_SECONDS`.
+Use the plugin or the hand registration, not both: a server registered with `codex mcp add` under the same name takes precedence over the plugin's server. The plugin forwards `MATHTYPE_OFFICE_PYTHON`, `MATHTYPE_WORD_POWERSHELL`, `MATHTYPE_OFFICE_TIMEOUT_SECONDS` (or its 1.3.0 name `MATHTYPE_WORD_TIMEOUT_SECONDS`) and `MATHTYPE_BRIDGE_LOCK_WAIT_SECONDS`.
 
 ### Claude Code
 
@@ -132,7 +134,7 @@ To upgrade, run `claude plugin marketplace update mathtype-for-office` and `clau
 To register the parts by hand instead, copy `skills/mathtype-for-office` to `%USERPROFILE%\.claude\skills\mathtype-for-office`, then register the server:
 
 ```console
-claude mcp add --scope user mathtype-for-office -- python "<REPO_ROOT>\scripts\mcp_server.py"
+claude mcp add --scope user mathtype-for-office -- powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<REPO_ROOT>\scripts\run-mcp.ps1"
 claude mcp get mathtype-for-office
 ```
 
@@ -146,8 +148,9 @@ Upload `dist/mathtype-for-office.skill` from **Customize > Skills**. Then merge 
 {
   "mcpServers": {
     "mathtype-for-office": {
-      "command": "python",
-      "args": ["<REPO_ROOT>\\scripts\\mcp_server.py"]
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+               "<REPO_ROOT>\\scripts\\run-mcp.ps1"]
     }
   }
 }

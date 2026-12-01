@@ -626,6 +626,10 @@ def _handle(message: dict[str, Any]) -> dict[str, Any] | None:
         return _success(request_id, {})
     if method == "tools/list":
         return _success(request_id, {"tools": TOOLS})
+    if method == "resources/list":
+        return _success(request_id, {"resources": []})
+    if method == "resources/templates/list":
+        return _success(request_id, {"resourceTemplates": []})
     if method == "tools/call":
         name = str(params.get("name", ""))
         if not any(tool["name"] == name for tool in TOOLS):

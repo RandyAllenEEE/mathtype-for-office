@@ -261,6 +261,30 @@ class McpProtocolTests(unittest.TestCase):
                 server.wait(timeout=10)
                 server.stdout.close()
 
+    def test_resource_discovery_returns_empty_catalogs(self) -> None:
+        for method, key in (("resources/list", "resources"), ("resources/templates/list", "resourceTemplates")):
+            with self.subTest(method=method):
+                response = self.request({"jsonrpc": "2.0", "id": 1, "method": method})
+                self.assertEqual(response.get("result"), {key: []}, response)
+
+    @unittest.skipUnless(os.name == "nt", "Uses the Windows plugin launcher")
+    def test_codex_launcher_starts_without_python_on_path(self) -> None:
+        powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        if not powershell.is_file():
+            self.skipTest("Windows PowerShell is unavailable")
+        env = os.environ.copy()
+        env["PATH"] = os.pathsep.join((str(powershell.parent), str(powershell.parent.parents[1])))
+        env["MATHTYPE_OFFICE_PYTHON"] = sys.executable
+        command = (
+            "$server = (Get-Content .codex-mcp.json -Raw | ConvertFrom-Json).mcpServers.'mathtype-for-office'; "
+            "$serverArgs = @($server.args); "
+            """'{"jsonrpc":"2.0","id":8,"method":"ping"}' | & $server.command @serverArgs; exit $LASTEXITCODE"""
+        )
+        result = subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-Command", command],
+                                cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"jsonrpc": "2.0", "id": 8, "result": {}})
+
     def test_shared_plugin_launcher(self) -> None:
         config = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
         server = config["mcpServers"]["mathtype-for-office"]

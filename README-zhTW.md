@@ -26,7 +26,7 @@ AI Agent 編輯 Word、PowerPoint 或 MathType 內容時，必須在背景靜默
 
 - Windows 10 或 11。
 - 支援 COM automation 的目標 Office 桌面軟體；相容後端另需 Word。
-- `PATH` 中可使用 Python 3。核心自動化只用標準函式庫；視覺預覽需要 [選用影像套件](requirements-visual.txt)。
+- 已安裝 Python 3.8 或更新版本。外掛可從 `PATH` 或 Windows 登錄檔尋找解譯器。核心自動化只用標準函式庫。視覺預覽需要[選用影像套件](requirements-visual.txt)。
 - 可使用 `pwsh.exe` 的 PowerShell 7 以上版本。若尚未安裝，plugin 會為目前使用者安裝 PowerShell 7.6 LTS 並告知，參閱 [PowerShell 7](#powershell-7)。
 - 從 [MathType 下載頁面](https://mathtype.tw/download/)安裝桌面版 **MathType for Windows**。
 
@@ -57,7 +57,9 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File scripts/mathtype-word.ps1 -Act
 
 ### PowerShell 7
 
-MCP server 是 Python 程式，啟動時不需要 PowerShell 7：Claude Code plugin 的啟動命令在每台受支援 Windows 皆內建的 Windows PowerShell 5.1（`powershell.exe`）下執行，Codex plugin 與下方的手動註冊則直接啟動 `python`。bridge 在 PowerShell 7 中執行。系統沒有 PowerShell 7 時，第一個需要它的工具呼叫會為目前使用者安裝 PowerShell 7.6.6（LTS），並告知安裝內容：
+Codex 與 Claude Code 外掛透過 Windows PowerShell 5.1（`powershell.exe`）啟動 Python MCP server。啟動器優先選擇 `PATH` 中的實際 Python 執行檔，也能從 Windows 登錄檔尋找安裝位置。可將 `MATHTYPE_OFFICE_PYTHON` 設為 `python.exe` 的絕對路徑，並用同一解譯器安裝選用影像套件。手動註冊可指定啟動器絕對路徑，或同時指定解譯器和伺服器的絕對路徑。 [Windows 啟動器說明](skills/mathtype-for-office/references/installation-matrix.md#windows-mcp-launcher)
+
+Office bridge 由 PowerShell 7 執行。系統沒有 PowerShell 7 時，第一個需要它的工具呼叫會為目前使用者安裝 PowerShell 7.6.6（LTS），並告知安裝內容：
 
 - 來源為 GitHub 上官方的 PowerShell ZIP 發行檔；SHA-256 必須與 `scripts/ensure-pwsh.ps1` 內固定的雜湊一致，且 `pwsh.exe` 必須具有效的 Microsoft 簽章，否則拒絕安裝。
 - 安裝至 `%USERPROFILE%\.mathtype-for-word\PowerShell\<version>`。不需系統管理員權限、不跳出提示，也不修改 PATH 或登錄；僅供本 plugin 使用，刪除該資料夾即移除。此副本只隨本 plugin 的新版本更新。
@@ -101,7 +103,7 @@ codex plugin add mathtype-for-office@mathtype-for-office
 若要改為手動註冊，將 `skills/mathtype-for-office` 複製至 `%USERPROFILE%\.codex\skills\mathtype-for-office` 或 `%USERPROFILE%\.agents\skills\mathtype-for-office`，再註冊 MCP server：
 
 ```console
-codex mcp add mathtype-for-office -- python "<REPO_ROOT>\scripts\mcp_server.py"
+codex mcp add mathtype-for-office -- powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<REPO_ROOT>\scripts\run-mcp.ps1"
 codex mcp get mathtype-for-office
 ```
 
@@ -114,7 +116,7 @@ tool_timeout_sec = 1200
 
 Codex 只把固定一組環境變數傳給 MCP server。若要調整 `MATHTYPE_OFFICE_TIMEOUT_SECONDS` 或其他 `MATHTYPE_*` 設定，請在同一項目的 `env_vars` 列出變數名稱。
 
-Plugin 與手動註冊擇一使用：以 `codex mcp add` 註冊的同名 server 優先於 plugin 內的 server。Plugin 會轉送 `MATHTYPE_WORD_POWERSHELL`、`MATHTYPE_OFFICE_TIMEOUT_SECONDS`（或其 1.3.0 名稱 `MATHTYPE_WORD_TIMEOUT_SECONDS`）與 `MATHTYPE_BRIDGE_LOCK_WAIT_SECONDS`。
+Plugin 與手動註冊擇一使用：以 `codex mcp add` 註冊的同名 server 優先於 plugin 內的 server。Plugin 會轉送 `MATHTYPE_OFFICE_PYTHON`、`MATHTYPE_WORD_POWERSHELL`、`MATHTYPE_OFFICE_TIMEOUT_SECONDS`（或其 1.3.0 名稱 `MATHTYPE_WORD_TIMEOUT_SECONDS`）與 `MATHTYPE_BRIDGE_LOCK_WAIT_SECONDS`。
 
 ### Claude Code
 
@@ -130,7 +132,7 @@ claude plugin install mathtype-for-office@mathtype-for-office
 若要改為手動註冊，將 `skills/mathtype-for-office` 複製至 `%USERPROFILE%\.claude\skills\mathtype-for-office`，再註冊 MCP server：
 
 ```console
-claude mcp add --scope user mathtype-for-office -- python "<REPO_ROOT>\scripts\mcp_server.py"
+claude mcp add --scope user mathtype-for-office -- powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<REPO_ROOT>\scripts\run-mcp.ps1"
 claude mcp get mathtype-for-office
 ```
 
@@ -144,8 +146,9 @@ Plugin 與手動註冊擇一使用，否則 Claude Code 會載入兩個 server �
 {
   "mcpServers": {
     "mathtype-for-office": {
-      "command": "python",
-      "args": ["<REPO_ROOT>\\scripts\\mcp_server.py"]
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+               "<REPO_ROOT>\\scripts\\run-mcp.ps1"]
     }
   }
 }
