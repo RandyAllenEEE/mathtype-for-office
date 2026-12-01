@@ -1,7 +1,7 @@
 {
   "name": "mathtype-for-office",
   "version": "1.8.2",
-  "description": "Four losslessly migrated Office skills and 19 shared MathType MCP tools for native equations, Word numbering/references and selected Visio repair.",
+  "description": "Four Office skills and 23 MathType MCP tools for equation conversion, native Word numbering and references, and selected Visio repair.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"
   },
