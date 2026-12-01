@@ -162,6 +162,10 @@ TOOLS: list[dict[str, Any]] = [
                         "every Word session in one tool call, which can outlast the client's time limit."
                     ),
                 },
+                "preserve_existing_omml": {
+                    "type": "boolean", "default": False,
+                    "description": "Compare saved native Word equations with the source in a mixed-format DOCX.",
+                },
                 "partial_manifest": {
                     "type": "boolean",
                     "default": False,
@@ -250,6 +254,7 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "document_path": {"type": "string", "description": "Absolute path to the DOCX."},
                 "manifest_path": {"type": "string", "description": "Optional absolute path to the render manifest."},
+                "omml_baseline_path": {"type": "string", "description": "Absolute original DOCX to compare pre-existing native Word equations in mixed-format validation."},
                 "partial_manifest": {
                     "type": "boolean",
                     "default": False,
@@ -466,6 +471,7 @@ def _render_word(arguments: dict[str, Any]) -> dict[str, Any]:
         "resume": bool(arguments.get("resume", True)),
         "overwrite": bool(arguments.get("overwrite")),
         "partial_manifest": bool(arguments.get("partial_manifest")),
+        "preserve_existing_omml": bool(arguments.get("preserve_existing_omml")),
     }
     try:
         if arguments.get("background"):

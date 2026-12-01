@@ -1,6 +1,6 @@
 ---
 name: mathtype-visio
-description: Visio VSDX 的 MathType 公式插入、递归扫描、指定错乱公式定点修复、布局与连接保护。用户明确 Visio、VSDX、分组内公式或显示缓存故障时使用。
+description: Visio VSDX 的 MathType 插入、组内定位、原位转带格式的图形文本及 OLE 定点修复。用于 Visio 公式和显示缓存任务。
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
@@ -10,6 +10,8 @@ metadata:
 # MathType for Visio
 
 沿用 [MathType for Word 上游](https://github.com/felimet/mathtype-for-word)及本插件已验证流程。完整原正文与参考资料保存在同插件 `mathtype-for-office/references/`，按任务读取；不依赖源码仓库或固定安装版本目录。
+
+将已有 MathType 转为图形字符文本，或在指定形状原位替换 LaTeX 时，进入[原生公式转换与原位替换](../mathtype-for-office/references/equation-conversion.md)。使用页 ID 和完整形状路径，核对外框、旋转及连线。显示缓存故障沿用定点修复。
 
 ## 执行流程
 

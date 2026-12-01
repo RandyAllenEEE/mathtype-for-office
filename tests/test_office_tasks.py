@@ -108,10 +108,11 @@ class LocalTasksTests(unittest.TestCase):
         stream = compound_stream(self.storage, 'Equation Native')
         self.assertEqual(native_info(self.storage)['native_sha256'], hashlib.sha256(stream[28:28+int.from_bytes(stream[8:12], 'little')]).hexdigest())
 
-    def test_mcp_surface_adds_only_three_public_local_task_adapters(self):
+    def test_mcp_surface_retains_public_local_task_adapters(self):
         names = {t['name'] for t in mcp_server.TOOLS}
-        self.assertEqual(len(names), 19)
+        self.assertEqual(len(names), 22)
         self.assertTrue(all(n in names for n in ('repair_mathtype_visio_drawing','scan_mathtype_visio_equations','inspect_mathtype_word_numbering')))
+        self.assertTrue({'scan_mathtype_equations', 'export_mathtype_equations', 'replace_mathtype_equations'} <= names)
         self.assertFalse(any(n in names for n in ('rebuild-vsdx', 'cleanup', 'repair-visio')))
         self.assertIs(mcp_server._invoke_bridge, office_runtime._invoke_bridge)
 

@@ -286,6 +286,7 @@ def render(
     resume: bool = True,
     overwrite: bool = False,
     partial_manifest: bool = False,
+    preserve_existing_omml: bool = False,
     job_token: str | None = None,
 ) -> dict[str, Any]:
     source, output, manifest_file, manifest = _preflight(input_path, output_path, manifest_path, overwrite, bridge)
@@ -299,12 +300,15 @@ def render(
         "input_sha256": _sha256(source),
         "manifest_sha256": _sha256(manifest_file),
     }
+    if preserve_existing_omml:
+        fingerprint["preserve_existing_omml"] = True
     job.state = _read_json(job.state_path) or {}
     resuming = (
         resume
         and job.state.get("schema") == STATE_SCHEMA
         and job.state.get("status") in RESUMABLE_STATES
         and all(job.state.get(key) == value for key, value in fingerprint.items())
+        and bool(job.state.get("preserve_existing_omml")) == preserve_existing_omml
         and bool(job.state.get("chunks"))
         and job.checkpoint.is_file()
     )
@@ -370,6 +374,8 @@ def _run_chunks(
         checkpoint = job.checkpoint
         next_checkpoint = job.dir / f"checkpoint-{index + 1:03d}.docx"
         arguments: dict[str, Any] = {"input_path": str(checkpoint), "manifest_path": str(part_path)}
+        if job.state.get("preserve_existing_omml"):
+            arguments["preserve_existing_omml"] = True
         if final:
             arguments.update(
                 output_path=str(output),
@@ -512,6 +518,7 @@ def start_background(
     resume: bool = True,
     overwrite: bool = False,
     partial_manifest: bool = False,
+    preserve_existing_omml: bool = False,
 ) -> dict[str, Any]:
     """Validate the request, start ``render`` as a detached process, and return immediately."""
     source, output, manifest_file, _ = _preflight(input_path, output_path, manifest_path, overwrite, bridge)
@@ -531,6 +538,8 @@ def start_background(
         command.append("--overwrite")
     if partial_manifest:
         command.append("--partial-manifest")
+    if preserve_existing_omml:
+        command.append("--preserve-existing-omml")
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
@@ -566,6 +575,7 @@ def main() -> int:
     render_parser.add_argument("--no-resume", action="store_true")
     render_parser.add_argument("--overwrite", action="store_true")
     render_parser.add_argument("--partial-manifest", action="store_true")
+    render_parser.add_argument("--preserve-existing-omml", action="store_true")
     render_parser.add_argument("--job-token", help=argparse.SUPPRESS)
     status_parser = commands.add_parser("status")
     status_parser.add_argument("--output", required=True)
@@ -581,7 +591,8 @@ def main() -> int:
             result = render(
                 args.input, args.output, args.manifest, bridge=mcp_server._invoke_bridge,
                 batch_size=args.batch_size, resume=not args.no_resume, overwrite=args.overwrite,
-                partial_manifest=args.partial_manifest, job_token=args.job_token,
+                partial_manifest=args.partial_manifest, preserve_existing_omml=args.preserve_existing_omml,
+                job_token=args.job_token,
             )
     except Exception as exc:  # CLI boundary: report as JSON, and mark a queued background job as failed.
         result = {"ok": False, "action": args.command, "error": f"{type(exc).__name__}: {exc}"}

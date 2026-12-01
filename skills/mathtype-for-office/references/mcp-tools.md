@@ -49,3 +49,9 @@ Each target contains exactly `page_id` (nonnegative integer), `shape_path` (none
 Tool responses retain the existing JSON in both text and `structuredContent`; failures set `ok: false` and MCP `isError: true`. Inspection and scan declare read-only behavior. Repair declares writes, possible output replacement and non-idempotence. The existing mutex, timeout, process ownership, file-lock, diagnostic and review policies remain in force. No new background job, polling or recovery protocol is introduced.
 
 For full target selection, implementation, failure states and acceptance, read [Visio repair](visio-repair.md); for numbering resolution and `word_options`, read [native numbering](numbering-and-references.md). The [local commands](local-commands.md) and all original CLI parameters/file manifests remain supported. The earlier local-only descriptions identify the 1.7.0 transport surface.
+
+## 共用公式转换
+
+- `scan_mathtype_equations` 扫描 DOCX、PPTX、VSDX 的 MathType、LaTeX 与标记对象。
+- `export_mathtype_equations` 按对象哈希从 MTEF 导出 MathML、OMML 或字符样式数据。
+- `replace_mathtype_equations` 写回已确认的对象，支持独立输出和原位预检。详见[原生公式转换与原位替换](equation-conversion.md)。

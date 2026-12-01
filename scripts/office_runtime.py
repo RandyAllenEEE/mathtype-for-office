@@ -45,7 +45,8 @@ POWERSHELL_VARIABLE = "MATHTYPE_WORD_POWERSHELL"
 # Path arguments the tools take. The server works in the temp folder, whatever folder the client started it in, so a
 # relative path would land somewhere the user does not expect.
 PATH_ARGUMENTS = ("input_path", "document_path", "presentation_path", "drawing_path", "output_path", "manifest_path",
-                  "validation_manifest_path", "candidates_path", "marks_path", "review_dir", "render_report_path", "report_path")
+                  "validation_manifest_path", "omml_baseline_path", "candidates_path", "marks_path", "review_dir",
+                  "render_report_path", "report_path")
 _END_OF_INPUT = object()
 MAX_MESSAGE_BYTES = 64 * 1024 * 1024  # a Content-Length beyond this is a framing error, not a message
 POWERSHELL_INSTALL_FOLDER = r"%USERPROFILE%\.mathtype-for-word\PowerShell"  # ensure-pwsh.ps1's default InstallRoot
@@ -478,6 +479,7 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
         "output_path": "-OutputPath",
         "manifest_path": "-ManifestPath",
         "validation_manifest_path": "-ValidationManifestPath",
+        "omml_baseline_path": "-OmmlBaselinePath",
         "candidates_path": "-OutputPath",
         "marks_path": "-MarksPath",
         "backend": "-Backend",
@@ -490,6 +492,8 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
         command.append("-Overwrite")
     if arguments.get("partial_manifest"):
         command.append("-PartialManifest")
+    if arguments.get("preserve_existing_omml"):
+        command.append("-PreserveExistingOmml")
     if arguments.get("anchor_numbers"):
         command.append("-AnchorNumbers")
     for key, switch in (("existing_number_fields", "-ExistingNumberFields"), ("existing_references", "-ExistingReferences")):
@@ -499,7 +503,9 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
     effective_timeout = max(timeout or 0, _default_timeout())
     word_pids_before = _process_pids("WINWORD.EXE")
     power_point_pids_before = _process_pids("POWERPNT.EXE")
-    uses_visio = action in ("render-vsdx", "validate-vsdx", "probe-visio", "preview", "rebuild-vsdx", "repair-vsdx")
+    uses_visio = action in ("render-vsdx", "validate-vsdx", "probe-visio", "preview", "rebuild-vsdx", "repair-vsdx") or (
+        action in ("create-equation-assets", "verify-equation-replacement") and
+        any(str(arguments.get(key, "")).lower().endswith(".vsdx") for key in ("input_path", "output_path")))
     visio_pids_before = _process_pids("VISIO.EXE") if uses_visio else set()
     try:
         completed = _run_bridge(command, effective_timeout)
@@ -576,7 +582,8 @@ def _invoke_bridge(action: str, arguments: dict[str, Any], timeout: int | None =
 def _refuse_during_render_job(action: str) -> dict[str, Any] | None:
     """A render job releases the bridge lock between chunks; another editing action taking it there would make
     the next chunk time out on the lock and fail the job."""
-    if action not in ("render-pptx", "render-vsdx", "preview", "configure-defaults", "repair-vsdx", "inspect-word-numbering", "update"):
+    if action not in ("render-pptx", "render-vsdx", "preview", "configure-defaults", "repair-vsdx", "inspect-word-numbering", "update",
+                      "translate-mtef", "create-equation-assets", "verify-equation-replacement"):
         return None
     import mathtype_batch
 

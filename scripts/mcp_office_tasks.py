@@ -12,6 +12,12 @@ import mathtype_office
 
 
 HASH_SCHEMA = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+DOCUMENT_PATH = {"type": "string", "description": "Absolute path to a .docx, .pptx, or .vsdx file."}
+EQUATION_SELECTION = {"type": "array", "minItems": 1, "items": {
+    "type": "object", "properties": {"id": {"type": "string"}, "native_sha256": HASH_SCHEMA,
+        "text_sha256": HASH_SCHEMA, "tex": {"type": "string", "description": "TeX for a selected empty marker only."}},
+    "required": ["id"], "additionalProperties": False}}
+EQUATION_REQUEST = {"input_path": DOCUMENT_PATH, "source_sha256": HASH_SCHEMA, "targets": EQUATION_SELECTION}
 TARGET_SCHEMA = {
     "type": "object",
     "properties": {
@@ -23,6 +29,30 @@ TARGET_SCHEMA = {
     "additionalProperties": False,
 }
 OFFICE_TASK_TOOLS = [
+    {
+        "name": "scan_mathtype_equations",
+        "description": "Read a DOCX, PPTX, or VSDX package offline. List embedded MathType and delimited LaTeX or marker candidates with stable locators, checksums, shape geometry and Word numbering/reference details. Use the source hash and each selected entry's hash for export or replacement.",
+        "inputSchema": {"type": "object", "properties": {"input_path": DOCUMENT_PATH},
+                        "required": ["input_path"], "additionalProperties": False},
+        "annotations": {"title": "Scan Office equations", "readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "export_mathtype_equations",
+        "description": "Export selected MathType objects from DOCX, PPTX, or VSDX using embedded MTEF. Returns MathML, OMML, or editable text runs with script position and font style. Reports unsuitable items without editing the document.",
+        "inputSchema": {"type": "object", "properties": {**EQUATION_REQUEST,
+                        "target_format": {"type": "string", "enum": ["mathml", "omml", "formatted_text"]}},
+                        "required": [*EQUATION_REQUEST, "target_format"], "additionalProperties": False},
+        "annotations": {"title": "Export MathType equation data", "readOnlyHint": True, "openWorldHint": False},
+    },
+    {
+        "name": "replace_mathtype_equations",
+        "description": "Replace explicitly confirmed equations at their document anchors or shape frames, into a distinct Office file. Converts LaTeX to MathType in Word, PPT and Visio, and MathType to OMML (Word/PPT) or formatted text. Migrates affected MathType numbering and references in Word. dry_run checks fit and native reopen before publishing any file.",
+        "inputSchema": {"type": "object", "properties": {**EQUATION_REQUEST, "output_path": DOCUMENT_PATH,
+                        "target_format": {"type": "string", "enum": ["omml", "formatted_text", "mathtype"]},
+                        "dry_run": {"type": "boolean", "default": False}, "overwrite": {"type": "boolean", "default": False}},
+                        "required": [*EQUATION_REQUEST, "target_format", "output_path"], "additionalProperties": False},
+        "annotations": {"title": "Replace selected Office equations", "readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
+    },
     {
         "name": "inspect_mathtype_word_numbering",
         "description": "Read a DOCX's existing native MathType numbering rules, chapter/section markers, references, paragraph/number styles and source SHA-256 without editing it. Conflicting rules return needs_confirmation; formula-internal styles are preserved.",
@@ -80,9 +110,53 @@ def _hash(value: Any, key: str) -> None:
         raise ValueError(key + " must be a lowercase SHA-256 copied from the scan")
 
 
+def call_equation_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    from office_equations import ConversionFailure, export, replace, scan
+
+    try:
+        if name == "scan_mathtype_equations":
+            _keys(arguments, {"input_path"})
+            return scan(_path(arguments["input_path"], "input_path"))
+        required = {"input_path", "source_sha256", "targets", "target_format"}
+        replacing = name == "replace_mathtype_equations"
+        if replacing:
+            _keys(arguments, required | {"output_path"}, {"overwrite", "dry_run"})
+        else:
+            _keys(arguments, required)
+        source = _path(arguments["input_path"], "input_path")
+        source_hash = arguments["source_sha256"]
+        _hash(source_hash, "source_sha256")
+        targets = arguments["targets"]
+        if not isinstance(targets, list) or not targets:
+            raise ValueError("targets must be a nonempty explicit selection")
+        for item in targets:
+            _keys(item, {"id"}, {"native_sha256", "text_sha256", "tex"})
+            if not isinstance(item["id"], str) or not item["id"]:
+                raise ValueError("Every target needs the id returned by scan")
+            hashes = {"native_sha256", "text_sha256"} & item.keys()
+            if len(hashes) != 1:
+                raise ValueError("Every target needs exactly one native_sha256 or text_sha256")
+            field = hashes.pop()
+            _hash(item[field], field)
+            if "tex" in item and (not isinstance(item["tex"], str) or not item["tex"].strip()):
+                raise ValueError("tex must be a nonempty string")
+        target_format = arguments["target_format"]
+        if not replacing:
+            return export(source, source_hash, targets, target_format)
+        output = _path(arguments["output_path"], "output_path")
+        overwrite, dry_run = arguments.get("overwrite", False), arguments.get("dry_run", False)
+        if type(overwrite) is not bool or type(dry_run) is not bool:
+            raise ValueError("overwrite and dry_run must be booleans")
+        return replace(source, output, source_hash, targets, target_format, overwrite=overwrite, dry_run=dry_run)
+    except ConversionFailure as exc:
+        return {"ok": False, "status": exc.status, "error": str(exc), "items": exc.items}
+
+
 def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Keep the CLI's result/error contract; no shell or extra Office runtime."""
     try:
+        if name in ("scan_mathtype_equations", "export_mathtype_equations", "replace_mathtype_equations"):
+            return call_equation_tool(name, arguments)
         if name == "inspect_mathtype_word_numbering":
             _keys(arguments, {"document_path"})
             return mathtype_office.call("inspect-word-numbering", _path(arguments["document_path"], "document_path"))

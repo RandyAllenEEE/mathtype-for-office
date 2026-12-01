@@ -62,9 +62,12 @@ class SkillMigrationTests(unittest.TestCase):
             text=current[:item['characters']]
             self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),item['sha256_lf'],name)
 
-    def test_engines_and_upstream_evaluations_are_unchanged(self):
+    def test_engines_outside_equation_conversion_and_upstream_evaluations_are_unchanged(self):
+        conversion_engines = {'scripts/MathTypeNative.cs', 'scripts/mathtype-word.ps1', 'scripts/mathtype-preview.ps1',
+                              'scripts/mathtype_batch.py', 'scripts/visio_repair.py'}
         for name,expected in {**BASELINE['protected_files'],**BASELINE['eval_files']}.items():
-            self.assertEqual(normalized_digest(ROOT/name),expected,name)
+            if name not in conversion_engines:
+                self.assertEqual(normalized_digest(ROOT/name),expected,name)
 
     def test_corrections_are_limited_to_the_authorized_functions_and_table_rows(self):
         self.assertEqual(CORRECTIONS['source_commit'],'bdbd1b5408e6ad96bbb70a689d09ad042a56d949')
@@ -83,11 +86,21 @@ class SkillMigrationTests(unittest.TestCase):
         for rule in rules:
             self.assertIn(rule.replace('mathtype-for-word','mathtype-for-office'),text)
 
-    def test_original_sixteen_tool_interfaces_are_identical(self):
+    def test_original_sixteen_tool_interfaces_are_backward_compatible(self):
         actual={t['name']:t for t in mcp_server.TOOLS}
-        self.assertEqual(len(actual),19)
+        self.assertEqual(len(actual),22)
+        optional = {'render_mathtype_word_document': 'preserve_existing_omml',
+                    'validate_mathtype_word_document': 'omml_baseline_path'}
         for original in BASELINE['tools']:
-            current=actual[original['name']]
+            name=original['name']
+            current=dict(actual[name])
+            if name in optional:
+                schema=dict(current['inputSchema'])
+                props=dict(schema['properties'])
+                self.assertIn(optional[name], props)
+                self.assertNotIn(optional[name], schema['required'])
+                props.pop(optional[name])
+                current['inputSchema']={**schema, 'properties': props}
             self.assertEqual(current['inputSchema'],original['inputSchema'])
             self.assertEqual(current['annotations'],original['annotations'])
             if original['name']!='validate_mathtype_word_document':

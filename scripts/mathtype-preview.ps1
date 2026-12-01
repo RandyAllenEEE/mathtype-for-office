@@ -45,6 +45,7 @@ function Export-MathTypeEquationImage {
 
 function Save-MathTypeReference {
     param([string]$Application,$Shape,[string]$Id,[double]$SlideWidth=0,[double]$SlideHeight=0)
+    if ($Action -eq 'create-equation-assets') { return }
     if ($Id -notmatch '^[A-Za-z0-9_.-]+$') { throw 'Unsafe equation ID for reference export.' }
     $directory=Join-Path $script:UserConfigDirectory "references/$($script:RunToken)"
     [void][IO.Directory]::CreateDirectory($directory)

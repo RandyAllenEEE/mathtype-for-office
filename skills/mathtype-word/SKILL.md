@@ -1,6 +1,6 @@
 ---
 name: mathtype-word
-description: Word DOCX 中的 MathType 公式创建与局部替换、原生右编号、段落和编号样式、动态引用及批量恢复。用户明确 Word、DOCX 或原生编号引用时使用。
+description: Word DOCX 的 MathType 创建、原位转 Word 公式或字符正文、编号域与交叉引用、批量校验。用于 Word 公式及式号任务。
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
@@ -10,6 +10,8 @@ metadata:
 # MathType for Word
 
 沿用 [MathType for Word 上游](https://github.com/felimet/mathtype-for-word)及本插件已验证流程。完整原正文与参考资料保存在同插件 `mathtype-for-office/references/`，按任务读取；不依赖源码仓库或固定安装版本目录。
+
+转换已有 MathType 为 Word 原生公式或带格式正文，或按已确认范围把 LaTeX 原位转为 MathType 时，进入[原生公式转换与原位替换](../mathtype-for-office/references/equation-conversion.md)。扫描时检查行内与独立公式的范围、编号和引用。使用现有标记批渲染处理混合格式 DOCX 时，设置 `preserve_existing_omml: true`，需要重新验收时指定原 DOCX 的 `omml_baseline_path`。
 
 ## 执行流程
 

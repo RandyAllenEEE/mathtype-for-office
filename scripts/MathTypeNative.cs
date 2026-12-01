@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 
 // Uses the desktop MathType API and standard COM marshaling. No clipboard or editor verbs.
 public sealed class MathTypeNativeApi : IDisposable
@@ -16,6 +17,16 @@ public sealed class MathTypeNativeApi : IDisposable
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int Disconnect();
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int SetEquation(IntPtr dispatch, int language, IntPtr text, int length);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int CloseEquation(int save, IntPtr dispatch);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ResetTransform();
+    [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    private delegate int SetTranslator(ushort options, string name);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Ansi)]
+    private delegate int TransformEquation(short source, short sourceFormat, byte[] input, int inputSize,
+        short target, short targetFormat, [Out] byte[] output, int outputSize, string path, ref TransformDimensions dimensions);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int TransformStatus(short item);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TransformDimensions { public int Baseline, Left, Top, Right, Bottom; }
     private IntPtr module;
     private bool connected;
     private Disconnect disconnect;
@@ -71,6 +82,34 @@ public sealed class MathTypeNativeApi : IDisposable
         IntPtr dispatch = Marshal.GetIDispatchForObject(equation);
         try { return closeEquation(1, dispatch); }
         finally { Marshal.Release(dispatch); }
+    }
+
+    public string ExportMathML(byte[] mtef)
+    {
+        if (mtef == null || mtef.Length < 6 || mtef[0] != 5) throw new ArgumentException("Expected MTEF 5 bytes.");
+        var reset = Export<ResetTransform>("MTXFormReset");
+        var translator = Export<SetTranslator>("MTXFormSetTranslator");
+        var transform = Export<TransformEquation>("MTXFormEqn");
+        var status = Export<TransformStatus>("MTXFormGetStatus");
+        int result = reset();
+        if (result != 0) throw new InvalidOperationException("MTXFormReset returned " + result);
+        result = translator(0, "MathML3 (namespace attr).tdl");
+        if (result != 0) throw new InvalidOperationException("MathML 3 translator unavailable (" + result + ").");
+        byte[] output = new byte[16384];
+        var dimensions = new TransformDimensions();
+        result = transform(-3, 4, mtef, mtef.Length, -3, 7, output, output.Length, "", ref dimensions);
+        if (result == -9)
+        {
+            int required = status(-1);
+            if (required <= output.Length || required > 8 * 1024 * 1024)
+                throw new InvalidOperationException("Invalid MathML buffer size: " + required);
+            output = new byte[required + 1];
+            result = transform(-3, 4, mtef, mtef.Length, -3, 7, output, output.Length, "", ref dimensions);
+        }
+        if (result != 0) throw new InvalidOperationException("MTXFormEqn returned " + result);
+        int end = Array.IndexOf(output, (byte)0);
+        if (end <= 0) throw new InvalidOperationException("The MathML translation is empty or unterminated.");
+        return new UTF8Encoding(false, true).GetString(output, 0, end).Trim();
     }
 
     public static double[] NaturalSize(object equation)

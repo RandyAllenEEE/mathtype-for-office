@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'preview', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup')]
+    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'preview', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup', 'translate-mtef', 'create-equation-assets', 'verify-equation-replacement')]
     [string]$Action,
 
     [string]$InputPath,
@@ -15,6 +15,8 @@ param(
     [switch]$Overwrite,
     # The manifest covers only part of the document: markers outside it may remain and counts are lower bounds.
     [switch]$PartialManifest,
+    [switch]$PreserveExistingOmml,
+    [string]$OmmlBaselinePath,
     # Validate the saved DOCX against this manifest instead of -ManifestPath (last chunk of a batched render).
     [string]$ValidationManifestPath,
     # Bookmark each numbered equation so a later session can reference it (every chunk of a batched render but
@@ -82,6 +84,7 @@ $script:BaselineNumberFields = 0
 $script:BaselineReferences = 0
 # Objects with untranslated TeX or diamonds in a render's input; -1 outside a render.
 $script:BaselineTranslationProblems = -1
+$script:OmmlBaseline = $null
 # The local file Word opened: FullName is an https URL for a OneDrive or SharePoint folder.
 $script:DocumentLocalPath = $null
 $script:AutomationPollMilliseconds = 250
@@ -98,6 +101,7 @@ $script:MathSignals = [regex]::new(@'
 |(?<operator>[=\u2212\u2248\u2260\u2261\u2264\u2265\u226A\u226B\u00B1\u2213\u00D7\u00F7\u221A\u221B\u2211\u220F\u222B\u222E\u2202\u221E\u2207\u2192\u2190\u2194\u21D2\u21D4\u2208\u2209\u2282\u2283\u2286\u2287\u222A\u2229\u2200\u2203\u221D\u22A5\u2225])
 |(?<script>[\u2070-\u209F\u00B2\u00B3\u00B9])
 |(?<tex>\\[A-Za-z]+|[A-Za-z0-9)\]}][_^]\{?[A-Za-z0-9])
+|(?<tex>(?<![\\$])(?<delimiter>\${1,2})[^$\r\n]+?\k<delimiter>(?!\$)|\\\(.+?\\\))
 |(?<function>(?<![A-Za-z])(?:sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|log|ln|lg|exp|max|min|lim|det)\s*\()
 |(?<reference>(?:(?<![A-Za-z])(?:Eqs?\.|Equations?)|\u516C\u5F0F|\u5F0F)\s*[\uFF08(]\s*\d+(?:[.-]\d+)?\s*[)\uFF09]
   |(?:\u7B2C\s*)?[\uFF08(]\s*\d+(?:[.-]\d+)?\s*[)\uFF09]\s*\u5F0F)
@@ -1416,7 +1420,8 @@ function Add-MathTypeEquationToSlide {
     param(
         [Parameter(Mandatory)]$Equation,
         [Parameter(Mandatory)]$Slide,
-        [Parameter(Mandatory)][double]$Top
+        [Parameter(Mandatory)][double]$Top,
+        [switch]$AssetOnly
     )
     $shape = $null
     $shapeRange = $null
@@ -1488,7 +1493,7 @@ function Add-MathTypeEquationToSlide {
         # Both backends get strict saved MathML/native-data validation after reopening.
         # Direct creation additionally checks its content before saving; compatibility
         # transfer is checked after the Word source closes and PowerPoint persists it.
-        if ($script:BackendUsed -eq 'native') {
+        if ($script:BackendUsed -eq 'native' -and -not $AssetOnly) {
             $expectedSignature = Get-MathMLStructuralSignature -MathML ([string]$Equation.mathml)
             $oleObject = $shape.OLEFormat.Object
             $embeddedMathML = [MathTypeOleData]::GetMathML($oleObject)
@@ -2202,6 +2207,7 @@ function Invoke-Render {
     $repairExactHeights = [string]$manifest.exact_line_spacing -eq 'at_least'
     $numberFields = @{}
     $script:BaselineTranslationProblems = @((Get-TexTranslationProblems -Path $input).Problems).Count
+    if ($PreserveExistingOmml) { $script:OmmlBaseline = Get-WordOmmlSnapshot $input }
     Set-TemporaryMathTypePreferences
     try {
         Start-Word -DocumentPath $input
@@ -2430,7 +2436,14 @@ function Get-ValidationReport {
         if ($PartialManifest) { $warnings.Add("$message They are outside this partial manifest.") } else { $errors.Add($message) }
     }
     if ($plainText -match 'Error! Reference source not found') { $errors.Add('Word reports a missing reference source.') }
-    if ($script:Document.OMaths.Count -gt 0) { $errors.Add("Found $($script:Document.OMaths.Count) Word built-in equation object(s); MathType is required.") }
+    if ($null -ne $script:OmmlBaseline) {
+        $savedOmml = Get-WordOmmlSnapshot $script:DocumentLocalPath
+        if ($savedOmml -cne $script:OmmlBaseline) {
+            $errors.Add('Existing Word native equations differ from the source baseline.')
+        }
+    } elseif ($script:Document.OMaths.Count -gt 0) {
+        $errors.Add("Found $($script:Document.OMaths.Count) Word built-in equation object(s); MathType is required.")
+    }
 
     if ($null -ne $Manifest) {
         $expectedObjects = @($Manifest.equations).Count
@@ -2478,6 +2491,9 @@ function Get-ValidationReport {
 function Invoke-Validate {
     if ([string]::IsNullOrWhiteSpace($InputPath)) { throw 'validate requires InputPath.' }
     $input = Resolve-ExistingFile -Path $InputPath -Label 'InputPath'
+    if ($OmmlBaselinePath) {
+        $script:OmmlBaseline = Get-WordOmmlSnapshot (Resolve-ExistingFile -Path $OmmlBaselinePath -Label 'OmmlBaselinePath')
+    }
     $manifest = $null
     if (-not [string]::IsNullOrWhiteSpace($ManifestPath)) {
         $manifest = Read-Manifest -Path $ManifestPath
@@ -2536,13 +2552,16 @@ function Invoke-Cleanup {
 
 . (Join-Path $PSScriptRoot 'mathtype-native.ps1')
 . (Join-Path $PSScriptRoot 'mathtype-preview.ps1')
-$visioAction = $Action -in @('probe-visio', 'render-vsdx', 'validate-vsdx', 'rebuild-vsdx', 'preview')
+$visioAction = $Action -in @('probe-visio', 'render-vsdx', 'validate-vsdx', 'rebuild-vsdx', 'preview') -or
+    ($Action -eq 'create-equation-assets' -and [IO.Path]::GetExtension($OutputPath) -ieq '.vsdx') -or
+    ($Action -eq 'verify-equation-replacement' -and [IO.Path]::GetExtension($InputPath) -ieq '.vsdx')
 if ($visioAction) { . (Join-Path $PSScriptRoot 'mathtype-visio.ps1') }
 . (Join-Path $PSScriptRoot 'mathtype-repair.ps1')
 . (Join-Path $PSScriptRoot 'mathtype-numbering.ps1')
+. (Join-Path $PSScriptRoot 'mathtype-conversion.ps1')
 if ($LoadOnly) { return }
 try {
-    if (@('render', 'render-pptx', 'render-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'update', 'preview', 'configure-defaults') -contains $Action) { Enter-BridgeLock }
+    if (@('render', 'render-pptx', 'render-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'update', 'preview', 'configure-defaults', 'translate-mtef', 'create-equation-assets', 'verify-equation-replacement') -contains $Action) { Enter-BridgeLock }
     switch ($Action) {
         'probe' { Invoke-Probe }
         'probe-pptx' { Invoke-Probe -PowerPointRequired }
@@ -2562,6 +2581,9 @@ try {
         'render-pptx' { Invoke-RenderPptx }
         'validate-pptx' { Invoke-ValidatePptx }
         'cleanup' { Invoke-Cleanup }
+        'translate-mtef' { Invoke-TranslateMtef }
+        'create-equation-assets' { Invoke-CreateEquationAssets }
+        'verify-equation-replacement' { Invoke-VerifyEquationReplacement }
     }
 }
 catch {

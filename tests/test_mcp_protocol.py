@@ -87,6 +87,9 @@ class McpProtocolTests(unittest.TestCase):
                 "inspect_mathtype_word_numbering",
                 "scan_mathtype_visio_equations",
                 "repair_mathtype_visio_drawing",
+                "scan_mathtype_equations",
+                "export_mathtype_equations",
+                "replace_mathtype_equations",
             },
         )
         for tool in tools:
@@ -106,6 +109,14 @@ class McpProtocolTests(unittest.TestCase):
             self.assertEqual(inventory, json.loads(result['content'][0]['text']))
             self.assertEqual([e['shape_path'] for e in inventory['equations']], [[7,8],[7,9]])
             self.assertTrue(all(e['native_data_valid'] for e in inventory['equations']))
+            shared = self.request({'jsonrpc':'2.0','id':23,'method':'tools/call',
+                                   'params':{'name':'scan_mathtype_equations','arguments':{'input_path':str(source)}}})
+            self.assertFalse(shared['result']['isError'])
+            common = shared['result']['structuredContent']
+            self.assertEqual(common['source_sha256'], inventory['source_sha256'])
+            for item, original in zip(common['equations'], inventory['equations'], strict=True):
+                self.assertEqual(item['shape_path'], original['shape_path'])
+                self.assertEqual(item['native_sha256'], original['native_sha256'])
             for name,args in [('inspect_mathtype_word_numbering',{}),
                               ('scan_mathtype_visio_equations',{'drawing_path':str(source),'extra':True}),
                               ('repair_mathtype_visio_drawing',{'input_path':str(source),'output_path':str(source),

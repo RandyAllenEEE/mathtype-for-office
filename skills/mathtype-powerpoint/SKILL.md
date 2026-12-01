@@ -1,6 +1,6 @@
 ---
 name: mathtype-powerpoint
-description: PowerPoint PPTX 中可编辑 MathType 原生公式的创建、替换、定位、尺寸保护和视觉验收。用户明确 PPT、PPTX、幻灯片公式时使用。
+description: PowerPoint PPTX 的 MathType 创建、原位转 PPT 公式或字符文本、形状定位和布局验收。用于 PPT 公式任务。
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
@@ -11,6 +11,8 @@ metadata:
 
 沿用 [MathType for Word 上游](https://github.com/felimet/mathtype-for-word)及本插件已验证流程。完整原正文与参考资料保存在同插件 `mathtype-for-office/references/`，按任务读取；不依赖源码仓库或固定安装版本目录。
 
+要求原位转换、保留外框或调整组内公式时，进入[原生公式转换与原位替换](../mathtype-for-office/references/equation-conversion.md)，用幻灯片和形状 ID 路径选择目标。下方创建流程适用于按整页居中的标记框渲染。
+
 ## 执行流程
 
 1. 使用 `probe_mathtype_powerpoint`，读取[共同约束](../mathtype-for-office/references/common-workflow.md)和[终端要求](../mathtype-for-office/references/terminal-selection.md)。
@@ -20,4 +22,4 @@ metadata:
 
 工具参数与兼容回退见[MCP 工具](../mathtype-for-office/references/mcp-tools.md)及[本地命令](../mathtype-for-office/references/local-commands.md)。失败处理见[共同约束](../mathtype-for-office/references/common-workflow.md)，其他资料见[参考索引](../mathtype-for-office/references/reference-index.md)。
 
-迁移后的能力边界仍以完整工作流为准：PPT 公式按整页水平居中，沿用标记框的纵向位置；`height_points` 控制 OLE 框高度，不代表公式内部字号。用户要求保持任意原位或原字号时，先核对原位置、框尺寸及字号并说明该限制，不能仅凭自然尺寸或高度参数声称已满足；范围与布局要求无法满足时不直接生成改变位置的结果。
+`render_mathtype_powerpoint_presentation` 按整页水平居中，沿用标记框的纵向位置。`height_points` 控制 OLE 框高度。原位任务由共用替换入口处理，按原形状外框验收。
