@@ -18,7 +18,7 @@ from typing import Any, BinaryIO
 
 
 SERVER_NAME = "mathtype-for-office"
-SERVER_VERSION = "1.8.1"
+SERVER_VERSION = "1.8.2"
 # Absolute: main() leaves the folder the server was started in.
 SCRIPT_PATH = Path(__file__).resolve().with_name("mathtype-word.ps1")
 ENSURE_POWERSHELL_PATH = SCRIPT_PATH.with_name("ensure-pwsh.ps1")
@@ -583,7 +583,7 @@ def _refuse_during_render_job(action: str) -> dict[str, Any] | None:
     """A render job releases the bridge lock between chunks; another editing action taking it there would make
     the next chunk time out on the lock and fail the job."""
     if action not in ("render-pptx", "render-vsdx", "preview", "configure-defaults", "repair-vsdx", "inspect-word-numbering", "update",
-                      "translate-mtef", "create-equation-assets", "verify-equation-replacement"):
+                      "translate-mtef", "create-equation-assets", "verify-equation-replacement", "apply-existing-word-numbering"):
         return None
     import mathtype_batch
 

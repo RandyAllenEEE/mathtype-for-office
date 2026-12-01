@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'preview', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup', 'translate-mtef', 'create-equation-assets', 'verify-equation-replacement')]
+    [ValidateSet('probe', 'probe-pptx', 'probe-visio', 'render-vsdx', 'validate-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'apply-existing-word-numbering', 'preview', 'configure-defaults', 'check-manifest', 'scan', 'mark', 'render', 'validate', 'update', 'render-pptx', 'validate-pptx', 'cleanup', 'translate-mtef', 'create-equation-assets', 'verify-equation-replacement')]
     [string]$Action,
 
     [string]$InputPath,
@@ -2558,10 +2558,11 @@ $visioAction = $Action -in @('probe-visio', 'render-vsdx', 'validate-vsdx', 'reb
 if ($visioAction) { . (Join-Path $PSScriptRoot 'mathtype-visio.ps1') }
 . (Join-Path $PSScriptRoot 'mathtype-repair.ps1')
 . (Join-Path $PSScriptRoot 'mathtype-numbering.ps1')
+. (Join-Path $PSScriptRoot 'mathtype-existing-numbering.ps1')
 . (Join-Path $PSScriptRoot 'mathtype-conversion.ps1')
 if ($LoadOnly) { return }
 try {
-    if (@('render', 'render-pptx', 'render-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'update', 'preview', 'configure-defaults', 'translate-mtef', 'create-equation-assets', 'verify-equation-replacement') -contains $Action) { Enter-BridgeLock }
+    if (@('render', 'render-pptx', 'render-vsdx', 'rebuild-vsdx', 'inspect-word-numbering', 'apply-existing-word-numbering', 'update', 'preview', 'configure-defaults', 'translate-mtef', 'create-equation-assets', 'verify-equation-replacement') -contains $Action) { Enter-BridgeLock }
     switch ($Action) {
         'probe' { Invoke-Probe }
         'probe-pptx' { Invoke-Probe -PowerPointRequired }
@@ -2570,6 +2571,7 @@ try {
         'validate-vsdx' { Invoke-Visio -ValidateOnly }
         'rebuild-vsdx' { Invoke-RebuildVisioNative }
         'inspect-word-numbering' { Invoke-InspectWordNumbering }
+        'apply-existing-word-numbering' { Invoke-ApplyExistingWordNumbering }
         'preview' { Invoke-OfficePreview }
         'configure-defaults' { Invoke-ConfigureDefaults }
         'check-manifest' { Invoke-CheckManifest }

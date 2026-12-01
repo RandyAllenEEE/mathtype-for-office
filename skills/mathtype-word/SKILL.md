@@ -4,7 +4,7 @@ description: Word DOCX 的 MathType 创建、原位转 Word 公式或字符正�
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.8.1
+  version: 1.8.2
 ---
 
 # MathType for Word
@@ -20,6 +20,8 @@ metadata:
 3. 编号和样式任务先调用 `inspect_mathtype_word_numbering(document_path)`，按[编号与引用](../mathtype-for-office/references/numbering-and-references.md)解析模板。冲突或分章规则不明确时向用户确认；保留公式内部样式。编号与引用在同一流程验证。
 4. 清单和学术排版分别参考[结构与示例](../mathtype-for-office/references/workflow-and-schema.md)和[学术公式规则](../mathtype-for-office/references/academic-equation-style.md)。批量任务仅最终文件完整预览一次；局部任务只修改指定范围。
 5. 按[视觉验收](../mathtype-for-office/references/visual-verification.md)实际读取保存重开的页面和公式图，再调用 `record_mathtype_visual_review`。分别报告机器验证、实际审阅、未覆盖项。
+
+给既有 MathType 公式补右编号，或给已有式号补正文引用时，进入[已有公式的原生编号与引用](../mathtype-for-office/references/numbering-and-references.md#add-numbers-or-references-to-existing-formulas)。展示编号方案、影响范围和引用映射，经用户确认后写副本。
 
 工具参数与兼容回退见[MCP 工具](../mathtype-for-office/references/mcp-tools.md)及[本地命令](../mathtype-for-office/references/local-commands.md)。失败处理见[共同约束](../mathtype-for-office/references/common-workflow.md)，其他资料见[参考索引](../mathtype-for-office/references/reference-index.md)。
 

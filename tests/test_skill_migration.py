@@ -35,6 +35,20 @@ def restore_authorized_corrections(relative,text):
         if text.count(after)!=1:
             raise AssertionError('Correction no longer matches exactly once: '+relative)
         text=text.replace(after,before,1)
+    if relative == 'skills/mathtype-for-office/references/academic-equation-style.md':
+        scope_changes = (
+            ('For new or explicitly approved notation, use the same mathematical role and style wherever that role '
+             'recurs in display equations, inline math, prose, captions, tables, and definition paragraphs. '
+             'In an existing document, report the exact occurrences, their meanings and the proposed changes. '
+             "Obtain the user's approval before modifying existing formulas or their notation.",
+             'Apply one notation standard across the entire document. The same symbol must retain the same mathematical '
+             'role and style in display equations, inline math, prose, captions, tables, and definition paragraphs.'),
+            ('For content in the approved authoring or revision scope:', 'For every document:'),
+        )
+        for scoped, original in scope_changes:
+            if text.count(scoped) != 1:
+                raise AssertionError('The authorized academic style scope change no longer matches exactly once')
+            text = text.replace(scoped, original, 1)
     return text
 
 
@@ -88,7 +102,7 @@ class SkillMigrationTests(unittest.TestCase):
 
     def test_original_sixteen_tool_interfaces_are_backward_compatible(self):
         actual={t['name']:t for t in mcp_server.TOOLS}
-        self.assertEqual(len(actual),22)
+        self.assertEqual(len(actual),23)
         optional = {'render_mathtype_word_document': 'preserve_existing_omml',
                     'validate_mathtype_word_document': 'omml_baseline_path'}
         for original in BASELINE['tools']:

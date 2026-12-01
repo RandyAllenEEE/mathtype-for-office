@@ -248,6 +248,10 @@ python scripts/package_plugin.py
 
 依安裝章節更新既有 marketplace/plugin，勿重複註冊 MCP；分別核對安裝提交與 1.8.0 版本、四個 skill 的發現、19 個工具的實際握手及新增工具呼叫。獨立 `.skill` 保留完整回退引用；使用專項自動路由建議安裝完整插件。機器檢查、實際讀圖審閱與未覆蓋項目分別記錄，見[本輪驗收](tests/MIGRATION-QUALIFICATION.md)。
 
+## 1.8.2
+
+可先預覽既有 Word MathType 公式的原生右編號與交叉引用，再依使用者確認的方案輸出副本。章節編號沿用已識別的文件或範本規則。詳見[既有公式編號與引用](skills/mathtype-for-office/references/numbering-and-references.md#add-numbers-or-references-to-existing-formulas)。
+
 ## 1.8.1：上游保留性修正
 
 Word 更新域時保留各 story 與兩輪的實際回傳碼，並回報儲存重開後的最終刷新狀態。第二輪仍有錯誤時回傳失敗，已儲存副本註明診斷用途；第一輪錯誤若在第二輪解決，不會誤判失敗。原生 MathType 驗證與實際視覺審閱仍分開記錄。

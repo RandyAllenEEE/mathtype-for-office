@@ -5,6 +5,11 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
 
+## [1.8.2] - 2026-12-01
+
+- Add read-only previews and approved Word writes for native right numbering and references on existing MathType equations. Inherit consistent numbering rules and preview chapter, section, appendix and downstream changes.
+- Document semantic upright and italic notation, MathType derivation alignment and Word inline text that preserves body line height.
+
 ## [1.8.1] - 2026-11-30
 
 - Preserve real Word field-update return codes for every story range and both refresh passes. Report the final reopened refresh; unresolved errors fail the update result and identify the saved copy as diagnostic.

@@ -18,6 +18,19 @@ EQUATION_SELECTION = {"type": "array", "minItems": 1, "items": {
         "text_sha256": HASH_SCHEMA, "tex": {"type": "string", "description": "TeX for a selected empty marker only."}},
     "required": ["id"], "additionalProperties": False}}
 EQUATION_REQUEST = {"input_path": DOCUMENT_PATH, "source_sha256": HASH_SCHEMA, "targets": EQUATION_SELECTION}
+WORD_NUMBER_TARGET = {"type": "object", "properties": {"id": {"type": "string"}, "native_sha256": HASH_SCHEMA},
+                      "required": ["id", "native_sha256"], "additionalProperties": False}
+POSITIVE_INTEGER = {"type": "integer", "minimum": 1}
+WORD_REFERENCE = {"type": "object", "properties": {
+    "paragraph": POSITIVE_INTEGER, "text": {"type": "string", "minLength": 1},
+    "occurrence": POSITIVE_INTEGER, "placement": {"type": "string", "enum": ["replace", "before", "after"]},
+    "target": WORD_NUMBER_TARGET}, "required": ["paragraph", "text", "target"], "additionalProperties": False}
+WORD_NUMBERING_OPTIONS = {"type": "object", "properties": {
+    "number_format": {"type": "string"},
+    "boundaries": {"type": "array", "items": {"type": "object", "properties": {
+        "before_equation": {"type": "string"}, "chapter": POSITIVE_INTEGER, "section": POSITIVE_INTEGER,
+        "equation_start": POSITIVE_INTEGER}, "required": ["before_equation"], "additionalProperties": False}},
+    }, "additionalProperties": False}
 TARGET_SCHEMA = {
     "type": "object",
     "properties": {
@@ -61,6 +74,21 @@ OFFICE_TASK_TOOLS = [
             "required": ["document_path"], "additionalProperties": False,
         },
         "annotations": {"title": "Inspect Word native MathType numbering", "readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+    },
+    {
+        "name": "apply_mathtype_word_numbering_and_references",
+        "description": "Preview or apply MathType-native right numbers and references for selected existing Word equations. "
+                       "Preview shows the proposed numbering and downstream changes without editing. After the user "
+                       "confirms, submit the same inputs with mode=apply, the approved plan hash and a new output DOCX.",
+        "inputSchema": {"type": "object", "properties": {
+            "mode": {"type": "string", "enum": ["preview", "apply"]}, "input_path": DOCUMENT_PATH,
+            "source_sha256": HASH_SCHEMA, "template_path": {"type": "string", "description": "Optional local DOCX, DOTX or DOTM numbering template."},
+            "numbers": {"type": "array", "items": WORD_NUMBER_TARGET},
+            "references": {"type": "array", "items": WORD_REFERENCE}, "word_options": WORD_NUMBERING_OPTIONS,
+            "approved_plan_sha256": HASH_SCHEMA, "output_path": DOCUMENT_PATH},
+            "required": ["mode", "input_path", "source_sha256"], "additionalProperties": False},
+        "annotations": {"title": "Add native numbers and references to existing Word equations",
+                        "readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
     },
     {
         "name": "scan_mathtype_visio_equations",
@@ -110,6 +138,71 @@ def _hash(value: Any, key: str) -> None:
         raise ValueError(key + " must be a lowercase SHA-256 copied from the scan")
 
 
+def _word_numbering(arguments: dict[str, Any]) -> dict[str, Any]:
+    from office_equations import ConversionFailure
+    from word_existing_numbering import execute
+
+    required = {"mode", "input_path", "source_sha256"}
+    optional = {"numbers", "references", "word_options", "template_path"}
+    if arguments.get("mode") == "apply":
+        required.update(("approved_plan_sha256", "output_path"))
+    _keys(arguments, required, optional)
+    if arguments["mode"] not in ("preview", "apply"):
+        raise ValueError("mode must be preview or apply")
+    _path(arguments["input_path"], "input_path")
+    _hash(arguments["source_sha256"], "source_sha256")
+    if "template_path" in arguments:
+        template = Path(_path(arguments["template_path"], "template_path"))
+        if template.suffix.lower() not in (".docx", ".dotx", ".dotm"):
+            raise ValueError("Choose a local DOCX, DOTX or DOTM template")
+    if arguments["mode"] == "apply":
+        _path(arguments["output_path"], "output_path")
+        _hash(arguments["approved_plan_sha256"], "approved_plan_sha256")
+
+    def target(value):
+        _keys(value, {"id", "native_sha256"})
+        if not isinstance(value["id"], str) or not value["id"]:
+            raise ValueError("Use the existing equation id returned by scan")
+        _hash(value["native_sha256"], "native_sha256")
+
+    def positive(value, key):
+        if type(value) is not int or value < 1:
+            raise ValueError(key + " must be a positive integer")
+
+    numbers = arguments.get("numbers", [])
+    references = arguments.get("references", [])
+    if not isinstance(numbers, list) or not isinstance(references, list) or not (numbers or references):
+        raise ValueError("Select one or more numbers or references")
+    for item in numbers:
+        target(item)
+    if len({item["id"] for item in numbers}) != len(numbers):
+        raise ValueError("Duplicate right-number target")
+    for ref in references:
+        _keys(ref, {"paragraph", "text", "target"}, {"occurrence", "placement"})
+        target(ref["target"])
+        positive(ref["paragraph"], "paragraph")
+        positive(ref.get("occurrence", 1), "occurrence")
+        if not isinstance(ref["text"], str) or not ref["text"].strip() or re.search(r"[\x00-\x1f]", ref["text"]):
+            raise ValueError("Reference text must be an exact nonempty plain-text span")
+        if ref.get("placement", "replace") not in ("replace", "before", "after"):
+            raise ValueError("placement must be replace, before or after")
+    options = arguments.get("word_options", {})
+    _keys(options, set(), {"number_format", "boundaries"})
+    boundaries = options.get("boundaries", [])
+    if not isinstance(boundaries, list):
+        raise ValueError("boundaries must be an array")
+    for boundary in boundaries:
+        _keys(boundary, {"before_equation"}, {"chapter", "section", "equation_start"})
+        if not isinstance(boundary["before_equation"], str) or not ({"chapter", "section"} & boundary.keys()):
+            raise ValueError("Each boundary needs a formula id and a chapter or section")
+        for name in {"chapter", "section", "equation_start"} & boundary.keys():
+            positive(boundary[name], name)
+    try:
+        return execute(arguments)
+    except ConversionFailure as exc:
+        return {"ok": False, "status": exc.status, "error": str(exc), "items": exc.items}
+
+
 def call_equation_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     from office_equations import ConversionFailure, export, replace, scan
 
@@ -157,6 +250,8 @@ def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     try:
         if name in ("scan_mathtype_equations", "export_mathtype_equations", "replace_mathtype_equations"):
             return call_equation_tool(name, arguments)
+        if name == "apply_mathtype_word_numbering_and_references":
+            return _word_numbering(arguments)
         if name == "inspect_mathtype_word_numbering":
             _keys(arguments, {"document_path"})
             return mathtype_office.call("inspect-word-numbering", _path(arguments["document_path"], "document_path"))

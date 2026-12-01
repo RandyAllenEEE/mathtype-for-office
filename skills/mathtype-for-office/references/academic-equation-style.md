@@ -65,7 +65,7 @@ After rendering, the markers appear as dynamic references such as `如式 (2) �
 
 ## Mathematical typography contract
 
-Apply one notation standard across the entire document. The same symbol must retain the same mathematical role and style in display equations, inline math, prose, captions, tables, and definition paragraphs.
+For new or explicitly approved notation, use the same mathematical role and style wherever that role recurs in display equations, inline math, prose, captions, tables, and definition paragraphs. In an existing document, report the exact occurrences, their meanings and the proposed changes. Obtain the user's approval before modifying existing formulas or their notation.
 
 | Role | Required style | TeX or MathML pattern |
 |---|---|---|
@@ -81,7 +81,7 @@ Apply one notation standard across the entire document. The same symbol must ret
 
 Use MathType style attributes or MathML `mathvariant`; never use Unicode presentation characters to imitate mathematical bold or italic. Preserve the document's selected math font family unless the user or target publication specifies another one. Style conveys semantics and must not depend on a particular installed body-text font.
 
-For every document:
+For content in the approved authoring or revision scope:
 
 1. Inventory each symbol and assign one role before creating the manifest.
 2. Encode that role consistently in every TeX or MathML expression.
@@ -175,3 +175,21 @@ Structural validation proves object and field type, not appearance. Visually ins
 - Each symbol has the same role and style in the equation, prose, captions, and definition paragraph.
 - A display equation and its number share the intended line and tab alignment.
 - Long equations do not collide with `(n)` or overflow the text width.
+
+## Apply symbol roles in context
+
+- Set quantities, variables, parameters, running indices and generic function symbols in italic. Physical constants are quantities, so `c` for the speed of light is italic.
+- Set descriptive labels, numerals, unit symbols, standard function names and fixed mathematical constants in upright type. Follow an explicit publication or template convention for fonts and weights.
+- Use upright subscripts in `I_{\mathrm M}`, `I_{\mathrm N}`, `I_{\mathrm F}` for measuring points, `U_{\mathrm A}`, `U_{\mathrm B}`, `U_{\mathrm C}` for phase labels, and `Z_{\mathrm m}` when `m` means “measured.” Use italic `m` when it is a variable index, as in `x_m`. The role applies independently at each occurrence.
+- When auditing existing formulas, identify the occurrences and definitions that support each proposed change. Confirm the scope with the user before editing. Inspect the rendered equation body for the approved change, including marks and scripts. Check the equation number separately.
+
+[ISO House Style](https://committee.iso.org/fr/sites/isoorg/home/developing-standards/resources/drafting-standards/iso-house-style-search.html#symbols) and [NIST scientific typefaces](https://pml.nist.gov/cuu/pdf/typefaces.pdf#page=1) distinguish quantity symbols, changing indices and descriptive labels.
+
+## Align derivation lines by symbol
+
+1. Confirm the rows that form one derivation, the alignment point on each row and the scope of any change to an existing equation.
+2. In MathType 7, use Enter at the derivation level to create a pile. Choose **Format → Align at `= < >…`** for relational signs. For a continuation at `+` or another chosen point, insert an alignment mark at the intended position in each row of the pile. Place the mark outside template slots. Use the appropriate mathematical templates for matrices and piecewise definitions.
+3. For automatic generation, qualify the selected input route with a sample of the same structure. The existing Toggle TeX route flags `aligned`, `gathered` and `split`; use the verified native editor workflow if a supported automatic input is unavailable.
+4. Reopen in the destination host. Check row order, each alignment point, actual width and clearance from the equation number or containing frame. Inspect the formula body independently of its number.
+
+[MathType 7 editor basics](https://docs.wiris.com/mathtype-7-interface/mathtype-7-ui-basic-usage), [alignment tutorial](https://docs.wiris.com/en_US/using-mathtype-7/main-tutorials) and [local Toggle TeX compatibility](troubleshooting.md#tex-that-toggle-tex-does-not-translate).

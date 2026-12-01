@@ -72,6 +72,11 @@ def displayed(entry):
     for i in range(entry.begin + 1, entry.end):
         if i in nested:
             continue
+        if nodes[i].localName == "fldSimple" and SEQ.match(nodes[i].getAttributeNS(W, "instr")):
+            cached = "".join(text(n) for n in nodes[i].getElementsByTagNameNS(W, "*")
+                             if n.localName in ("instrText", "t"))
+            pieces.append((i, cached))
+            continue
         raw = "".join(text(n) for n in elements(nodes[i], W) if n.localName in ("instrText", "t"))
         if raw and not NUMBER.match(raw) and not BOUNDARY.match(raw):
             pieces.append((i, raw))

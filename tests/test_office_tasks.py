@@ -110,7 +110,7 @@ class LocalTasksTests(unittest.TestCase):
 
     def test_mcp_surface_retains_public_local_task_adapters(self):
         names = {t['name'] for t in mcp_server.TOOLS}
-        self.assertEqual(len(names), 22)
+        self.assertEqual(len(names), 23)
         self.assertTrue(all(n in names for n in ('repair_mathtype_visio_drawing','scan_mathtype_visio_equations','inspect_mathtype_word_numbering')))
         self.assertTrue({'scan_mathtype_equations', 'export_mathtype_equations', 'replace_mathtype_equations'} <= names)
         self.assertFalse(any(n in names for n in ('rebuild-vsdx', 'cleanup', 'repair-visio')))

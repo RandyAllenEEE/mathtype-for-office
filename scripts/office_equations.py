@@ -46,8 +46,8 @@ def scan(input_path):
             "source_sha256": source_hash, "equations": [item.info for item in candidates]}
 
 
-def _selection(package, host, targets):
-    available = {item.info["id"]: item for item in discover(package, host)}
+def _selection(package, host, targets, *, candidates=None):
+    available = {item.info["id"]: item for item in (discover(package, host) if candidates is None else candidates)}
     selected = []
     seen = set()
     for entry in targets:

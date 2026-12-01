@@ -85,6 +85,7 @@ class McpProtocolTests(unittest.TestCase):
                 "preview_mathtype_office_document",
                 "record_mathtype_visual_review",
                 "inspect_mathtype_word_numbering",
+                "apply_mathtype_word_numbering_and_references",
                 "scan_mathtype_visio_equations",
                 "repair_mathtype_visio_drawing",
                 "scan_mathtype_equations",

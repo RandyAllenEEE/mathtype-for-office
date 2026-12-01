@@ -265,6 +265,10 @@ The Version 1.7.0 section above describes the historical local-only surface. Thi
 
 Upgrade the existing marketplace/plugin using the commands in the installation section; do not duplicate the server registration. Verify the installed revision and 1.8.0 version, discover all four skills and 19 MCP tools, and actually call the new tools. Exported previews still require actual image inspection and a hash-bound review record; machine, visual and untested cases are reported separately. [1.8.0 verification](tests/MIGRATION-QUALIFICATION.md) records the tested environment and evidence.
 
+## Version 1.8.2
+
+Add MathType-native right numbers and references to existing Word equations using a read-only preview and a separate approved output. Chapter and section numbering follows the document or supplied template. See the [existing-formula numbering workflow](skills/mathtype-for-office/references/numbering-and-references.md#add-numbers-or-references-to-existing-formulas).
+
 ## Version 1.8.1: preservation corrections
 
 Word field updates now retain actual per-story/per-pass return values and report the final reopened refresh. Unresolved errors return failure and identify the saved copy as diagnostic; first-pass errors resolved on pass two do not cause a false failure. Native MathType validation and actual visual review remain separate.

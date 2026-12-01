@@ -4,7 +4,7 @@ description: Visio VSDX 的 MathType 插入、组内定位、原位转带格式�
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.8.1
+  version: 1.8.2
 ---
 
 # MathType for Visio

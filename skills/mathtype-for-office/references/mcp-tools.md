@@ -55,3 +55,13 @@ For full target selection, implementation, failure states and acceptance, read [
 - `scan_mathtype_equations` 扫描 DOCX、PPTX、VSDX 的 MathType、LaTeX 与标记对象。
 - `export_mathtype_equations` 按对象哈希从 MTEF 导出 MathML、OMML 或字符样式数据。
 - `replace_mathtype_equations` 写回已确认的对象，支持独立输出和原位预检。详见[原生公式转换与原位替换](equation-conversion.md)。
+
+## Word numbering and references for existing formulas
+
+Use `apply_mathtype_word_numbering_and_references` with `mode: "preview"`, an absolute `input_path`, and `source_sha256` from `scan_mathtype_equations`.
+
+- `numbers` contains selected `{id, native_sha256}` objects. Supply an optional absolute `template_path` and `word_options` with `number_format` and `boundaries` to set confirmed native rules. Each boundary has a `before_equation` ID from `numbers`, a `chapter` or `section`, and an optional `equation_start`.
+- `references` contains `{paragraph, text, target}` records, where `paragraph` is the 1-based main document paragraph ordinal, `text` is exact plain text, and `target` is `{id, native_sha256}`. Use `occurrence` to identify one of several matches. `placement` is `replace` by default, or `before` or `after` to insert next to the named text. Include any desired adjacent space in the existing text anchor. Only one of `numbers` or `references` is needed.
+- Review `numbers`, `references`, `affected_existing_numbers` and `affected_existing_references` with the user. An ambiguous selection or unresolved numbering profile returns `needs_confirmation`. After explicit approval, repeat the same arguments with `mode: "apply"`, copy `plan_sha256` to `approved_plan_sha256`, and give a new absolute `output_path`. The published copy includes a saved-reopen and formula-body check, with `visual_review` pending.
+
+Follow the [existing-formula numbering workflow](numbering-and-references.md#add-numbers-or-references-to-existing-formulas) to resolve template, section and appendix rules and verify the saved reference jumps.
