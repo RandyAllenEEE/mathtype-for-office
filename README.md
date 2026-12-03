@@ -59,7 +59,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File scripts/mathtype-word.ps1 -Act
 
 ### PowerShell 7
 
-Codex and Claude Code launch the Python MCP server through Windows PowerShell 5.1 (`powershell.exe`). The shared launcher prefers a real Python executable on `PATH` and can also find registered Windows installations. Set `MATHTYPE_OFFICE_PYTHON` to an absolute `python.exe` path to choose a specific runtime. Install the optional imaging packages into that same runtime. For manual registration, use the absolute launcher path or the absolute interpreter and server paths. [Windows launcher details](skills/mathtype-for-office/references/installation-matrix.md#windows-mcp-launcher)
+The Codex plugin uses CMD to launch the Python MCP server. Windows PowerShell 5.1 resolves Python at startup, then exits on the regular launch path. Codex uses the shared launcher for Python paths containing non-ASCII characters. Claude Code uses the shared Windows PowerShell launcher directly. Both launchers prefer a real Python executable on `PATH` and can also find registered Windows installations. Set `MATHTYPE_OFFICE_PYTHON` to an absolute `python.exe` path to choose a specific runtime. Install the optional imaging packages into that same runtime. For manual registration, use the absolute launcher path or the absolute interpreter and server paths. [Windows launcher details](skills/mathtype-for-office/references/installation-matrix.md#windows-mcp-launcher)
 
 The Office bridge runs in PowerShell 7. When no PowerShell 7 exists, the first tool call that needs it installs PowerShell 7.6.6 (LTS) for the current user and tells you what it installed:
 

@@ -1,15 +1,12 @@
 {
   "mcpServers": {
     "mathtype-for-office": {
-      "command": "powershell.exe",
+      "command": "cmd.exe",
       "args": [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "scripts/run-mcp.ps1"
+        "/d",
+        "/v:off",
+        "/c",
+        "%MATHTYPE_CODEX_COMMAND%"
       ],
       "cwd": ".",
       "tool_timeout_sec": 1200,
@@ -19,7 +16,10 @@
         "MATHTYPE_OFFICE_TIMEOUT_SECONDS",
         "MATHTYPE_WORD_TIMEOUT_SECONDS",
         "MATHTYPE_BRIDGE_LOCK_WAIT_SECONDS"
-      ]
+      ],
+      "env": {
+        "MATHTYPE_CODEX_COMMAND": "for /f \"tokens=2 delims=:\" %C in ('chcp') do @for /f %D in (\"%C\") do @(chcp 65001 >nul && for /f \"tokens=1-3 delims=|\" %I in ('powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\\run-mcp.ps1 -ResolveForCodex') do @(chcp %D >nul && cd /d \"%K\" && if \"%I\"==\"LEGACY\" (powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%J\" & exit /b) else (\"%I\" \"%J\" & exit /b)) & chcp %D >nul) & exit /b 1"
+      }
     }
   }
 }

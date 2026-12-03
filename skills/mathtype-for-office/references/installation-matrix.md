@@ -143,6 +143,6 @@ After upgrade, separately verify installed revision/version, four discovered ski
 
 ## Windows MCP launcher
 
-Codex and Claude Code use `scripts/run-mcp.ps1` under Windows PowerShell 5.1. The launcher resolves an installed Python 3.8+ executable from `PATH` or the Windows Python registry. To choose a particular installation or environment, set `MATHTYPE_OFFICE_PYTHON` to its absolute executable path. Codex's plugin configuration forwards this setting to the launcher. Install optional imaging dependencies with the selected interpreter.
+The Codex manifest keeps the CMD launch command in memory, allowing plugin updates while the server is running. Windows PowerShell 5.1 locates Python once at startup. Claude Code uses `scripts/run-mcp.ps1` directly. Codex uses the PowerShell launcher when the resolved Python path contains non-ASCII characters. Both use the same discovery of installed Python 3.8+ executables from `PATH` or the Windows Python registry. To choose a particular installation or environment, set `MATHTYPE_OFFICE_PYTHON` to its absolute executable path. Codex's plugin configuration forwards this setting to the launcher. Install optional imaging dependencies with the selected interpreter.
 
 For a manual registration that uses the same interpreter discovery, use `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<REPO_ROOT>\scripts\run-mcp.ps1"` as the server command. Use an absolute path to the launcher. When running the server directly, supply the absolute paths to both Python and `mcp_server.py`.

@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
 
+## [1.8.3] - 2026-12-03
+
+- Release the Windows PowerShell discovery process after locating Python in Codex. A lightweight command launcher carries stdio for the existing server.
+
 ## [1.8.2] - 2026-12-01
 
 - Add read-only previews and approved Word writes for native right numbering and references on existing MathType equations. Inherit consistent numbering rules and preview chapter, section, appendix and downstream changes.

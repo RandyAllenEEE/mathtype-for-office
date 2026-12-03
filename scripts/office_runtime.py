@@ -18,7 +18,7 @@ from typing import Any, BinaryIO
 
 
 SERVER_NAME = "mathtype-for-office"
-SERVER_VERSION = "1.8.2"
+SERVER_VERSION = "1.8.3"
 # Absolute: main() leaves the folder the server was started in.
 SCRIPT_PATH = Path(__file__).resolve().with_name("mathtype-word.ps1")
 ENSURE_POWERSHELL_PATH = SCRIPT_PATH.with_name("ensure-pwsh.ps1")

@@ -4,7 +4,7 @@ description: PowerPoint PPTX 的 MathType 创建、原位转 PPT 公式或字符
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.8.2
+  version: 1.8.3
 ---
 
 # MathType for PowerPoint

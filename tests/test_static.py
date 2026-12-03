@@ -108,7 +108,7 @@ class StaticContractTests(unittest.TestCase):
         self.assertLessEqual(len(manifest["interface"]["defaultPrompt"]), 3)  # Codex drops the rest and warns
         codex = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-office"]
         self.assertEqual((codex["command"], codex["args"][-2:], codex["cwd"]),
-                         ("powershell.exe", ["-File", "scripts/run-mcp.ps1"], "."))
+                         ("cmd.exe", ["/c", "%MATHTYPE_CODEX_COMMAND%"], "."))
         self.assertNotIn("${", json.dumps(codex))
         self.assertGreater(codex["tool_timeout_sec"], 300)  # Codex's default; one render session can run longer
         server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8") + (ROOT / "scripts" / "office_runtime.py").read_text(encoding="utf-8")
@@ -119,11 +119,14 @@ class StaticContractTests(unittest.TestCase):
         self.assertNotIn("$env:OS", (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8"))
 
     def test_server_starts_without_powershell_7_and_bridge_requires_it(self) -> None:
-        # Both plugin manifests launch through Windows PowerShell 5.1 so the server can start without 7.
-        for name in (".mcp.json", ".codex-mcp.json"):
-            server = json.loads((ROOT / name).read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-office"]
-            self.assertEqual(server["command"], "powershell.exe", name)
-            self.assertIn("run-mcp.ps1", " ".join(server["args"]), name)
+        # Both plugin launchers resolve Python with Windows PowerShell 5.1 so startup does not require 7.
+        claude = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-office"]
+        self.assertEqual(claude["command"], "powershell.exe")
+        self.assertIn("run-mcp.ps1", " ".join(claude["args"]))
+        codex = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-office"]
+        codex_launcher = codex["env"]["MATHTYPE_CODEX_COMMAND"]
+        self.assertIn("powershell.exe", codex_launcher)
+        self.assertIn("-File scripts\\run-mcp.ps1 -ResolveForCodex", codex_launcher)
         bridge = (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8")
         self.assertTrue(bridge.startswith("#Requires -Version 7.0\n"))
         windows_powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -335,7 +338,7 @@ class StaticContractTests(unittest.TestCase):
                     self.assertTrue(same(skill.read(f"mathtype-for-office/{name}"), path))
 
     def test_release_versions_are_aligned(self) -> None:
-        expected = "1.8.2"
+        expected = "1.8.3"
         expected_author = "Jia-Ming Zhou (Felimet)"
         for path in (
             ROOT / ".claude-plugin" / "plugin.json",

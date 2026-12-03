@@ -1,6 +1,6 @@
-# Shared Windows launcher. Keep stdout reserved for the Python server's JSON-RPC.
+# Shared interpreter discovery and legacy Windows launcher.
 [CmdletBinding()]
-param()
+param([switch]$ResolveForCodex)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -31,10 +31,13 @@ $python = $null
 foreach ($candidate in ($candidates | Select-Object -Unique)) {
     if (-not [IO.Path]::IsPathRooted($candidate) -or -not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
     try {
-        $reported = & $candidate -c 'import sys; sys.exit(1) if sys.version_info < (3,8) else print(sys.executable)' 2>$null
-        if ($LASTEXITCODE -eq 0 -and $reported -is [string] -and (Test-Path -LiteralPath $reported -PathType Leaf)) {
-            $python = $reported
-            break
+        $reported = & $candidate -c 'import json, sys; sys.exit(1) if sys.version_info < (3,8) else print(json.dumps(sys.executable))' 2>$null
+        if ($LASTEXITCODE -eq 0 -and $reported -is [string]) {
+            $resolved = ConvertFrom-Json -InputObject $reported
+            if (Test-Path -LiteralPath $resolved -PathType Leaf) {
+                $python = $resolved
+                break
+            }
         }
     } catch { continue }
 }
@@ -45,8 +48,20 @@ if (-not $python) {
     exit 1
 }
 
-# Release the installation directory so the host can replace the plugin while this server is running.
 $tempDirectory = [IO.Path]::GetTempPath()
+if ($ResolveForCodex) {
+    # Only the CMD launcher consumes this UTF-8 output.
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    if ($python -match '[^\x00-\x7F]') {
+        # Use PowerShell's Unicode-native process launch for paths CMD cannot reliably execute.
+        [Console]::WriteLine("LEGACY|$PSCommandPath|$tempDirectory")
+    } else {
+        [Console]::WriteLine("$python|$server|$tempDirectory")
+    }
+    exit 0
+}
+
+# Release the installation directory so the host can replace the plugin while this server is running.
 Set-Location -LiteralPath $tempDirectory
 [IO.Directory]::SetCurrentDirectory($tempDirectory)
 & $python $server

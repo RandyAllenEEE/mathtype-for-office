@@ -57,7 +57,7 @@ pwsh.exe -NoProfile -ExecutionPolicy Bypass -File scripts/mathtype-word.ps1 -Act
 
 ### PowerShell 7
 
-Codex 與 Claude Code 外掛透過 Windows PowerShell 5.1（`powershell.exe`）啟動 Python MCP server。啟動器優先選擇 `PATH` 中的實際 Python 執行檔，也能從 Windows 登錄檔尋找安裝位置。可將 `MATHTYPE_OFFICE_PYTHON` 設為 `python.exe` 的絕對路徑，並用同一解譯器安裝選用影像套件。手動註冊可指定啟動器絕對路徑，或同時指定解譯器和伺服器的絕對路徑。 [Windows 啟動器說明](skills/mathtype-for-office/references/installation-matrix.md#windows-mcp-launcher)
+Codex 外掛透過 CMD 啟動 Python MCP server。Windows PowerShell 5.1 找到 Python 後通常會退出。若 Python 路徑包含非 ASCII 字元，Codex 則沿用共用啟動器。Claude Code 直接使用共用的 Windows PowerShell 啟動器。兩種啟動方式均優先選擇 `PATH` 中的實際 Python 執行檔，也能從 Windows 登錄檔尋找安裝位置。可將 `MATHTYPE_OFFICE_PYTHON` 設為 `python.exe` 的絕對路徑，並用同一解譯器安裝選用影像套件。手動註冊可指定啟動器絕對路徑，或同時指定解譯器和伺服器的絕對路徑。 [Windows 啟動器說明](skills/mathtype-for-office/references/installation-matrix.md#windows-mcp-launcher)
 
 Office bridge 由 PowerShell 7 執行。系統沒有 PowerShell 7 時，第一個需要它的工具呼叫會為目前使用者安裝 PowerShell 7.6.6（LTS），並告知安裝內容：
 

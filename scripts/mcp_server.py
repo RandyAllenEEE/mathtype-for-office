@@ -71,7 +71,7 @@ from office_runtime import (
  )
 
 
-SERVER_VERSION = "1.8.2"
+SERVER_VERSION = "1.8.3"
 
 TOOLS: list[dict[str, Any]] = [
     {

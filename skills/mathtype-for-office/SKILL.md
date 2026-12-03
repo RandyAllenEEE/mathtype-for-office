@@ -4,7 +4,7 @@ description: 处理 MathType 公式创建、跨 Office 结构导出和原位替�
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 1.8.2
+  version: 1.8.3
 ---
 
 # MathType for Office

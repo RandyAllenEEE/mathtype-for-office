@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -275,15 +276,65 @@ class McpProtocolTests(unittest.TestCase):
         env = os.environ.copy()
         env["PATH"] = os.pathsep.join((str(powershell.parent), str(powershell.parent.parents[1])))
         env["MATHTYPE_OFFICE_PYTHON"] = sys.executable
-        command = (
-            "$server = (Get-Content .codex-mcp.json -Raw | ConvertFrom-Json).mcpServers.'mathtype-for-office'; "
-            "$serverArgs = @($server.args); "
-            """'{"jsonrpc":"2.0","id":8,"method":"ping"}' | & $server.command @serverArgs; exit $LASTEXITCODE"""
-        )
-        result = subprocess.run([str(powershell), "-NoProfile", "-NonInteractive", "-Command", command],
-                                cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=20)
+        config = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))
+        server = config["mcpServers"]["mathtype-for-office"]
+        env.update(server["env"])
+        result = subprocess.run([server["command"], *server["args"]], cwd=ROOT, env=env,
+                                input='{"jsonrpc":"2.0","id":8,"method":"ping"}\n',
+                                capture_output=True, text=True, encoding="utf-8", timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"jsonrpc": "2.0", "id": 8, "result": {}})
+
+    @unittest.skipUnless(os.name == "nt", "Uses the Windows plugin launcher")
+    def test_codex_launcher_rejects_an_invalid_override_on_stderr(self) -> None:
+        config = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))
+        server = config["mcpServers"]["mathtype-for-office"]
+        env = dict(os.environ, **server["env"], MATHTYPE_OFFICE_PYTHON=str(ROOT / "missing-python.exe"))
+        result = subprocess.run([server["command"], *server["args"]], cwd=ROOT, env=env, input="",
+                                capture_output=True, text=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("MATHTYPE_OFFICE_PYTHON must point to a working Python", result.stderr)
+
+    @unittest.skipUnless(os.name == "nt", "Uses the Windows plugin launcher")
+    def test_codex_launcher_accepts_a_unicode_python_override(self) -> None:
+        config = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))
+        server = config["mcpServers"]["mathtype-for-office"]
+        with tempfile.TemporaryDirectory() as scratch:
+            venv = Path(scratch) / "测试 Python & (Office)!"
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)],
+                           check=True, capture_output=True, timeout=20)
+            env = dict(os.environ, **server["env"], MATHTYPE_OFFICE_PYTHON=str(venv / "Scripts" / "python.exe"))
+            result = subprocess.run([server["command"], *server["args"]], cwd=ROOT, env=env,
+                                    input='{"jsonrpc":"2.0","id":20,"method":"ping"}' + "\n",
+                                    capture_output=True, text=True, encoding="utf-8", timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), {"jsonrpc":"2.0","id":20,"result":{}})
+
+    @unittest.skipUnless(os.name == "nt", "Uses the Windows plugin launcher")
+    def test_codex_launcher_releases_a_unicode_plugin_directory(self) -> None:
+        config = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))
+        server = config["mcpServers"]["mathtype-for-office"]
+        env = os.environ.copy()
+        env.pop("MATHTYPE_OFFICE_PYTHON", None)
+        env.update(server["env"])
+        env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+        with tempfile.TemporaryDirectory() as scratch:
+            installed = Path(scratch) / "插件 space & (Office)!"
+            shutil.copytree(ROOT / "scripts", installed / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+            with subprocess.Popen([server["command"], *server["args"]], cwd=installed, env=env,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  text=True, encoding="utf-8") as process:
+                try:
+                    process.stdin.write('{"jsonrpc":"2.0","id":17,"method":"ping"}\n')
+                    process.stdin.flush()
+                    self.assertEqual(json.loads(process.stdout.readline()), {"jsonrpc":"2.0","id":17,"result":{}})
+                    installed.rename(Path(scratch) / "replaced")
+                    process.stdin.close()
+                    self.assertEqual(process.wait(timeout=10), 0)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
 
     def test_shared_plugin_launcher(self) -> None:
         config = json.loads((ROOT / ".mcp.json").read_text(encoding="utf-8"))
